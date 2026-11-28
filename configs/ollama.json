@@ -1,0 +1,82 @@
+{
+  "provider": {
+    "plugin": "agentic_ad.providers:OllamaProvider",
+    "options": {
+      "model": "qwen3:4b",
+      "threads": 6,
+      "think": false
+    }
+  },
+  "predictor": {
+    "plugin": "agentic_ad.predictors:SklearnPredictor",
+    "options": {
+      "artifact": "models/next_dx.joblib"
+    }
+  },
+  "evaluation_split": "test",
+  "allow_demo": false,
+  "branches": {
+    "clinical": {
+      "plugin": "agentic_ad.predictors:NumericBranch",
+      "enabled": true
+    },
+    "dti": {
+      "plugin": "agentic_ad.predictors:NumericBranch",
+      "enabled": true
+    }
+  },
+  "experts": {
+    "neurologist": {
+      "modalities": [
+        "clinical"
+      ],
+      "enabled": true
+    },
+    "neuropsychologist": {
+      "modalities": [
+        "clinical"
+      ],
+      "enabled": true
+    },
+    "imaging_technologist": {
+      "modalities": [
+        "dti"
+      ],
+      "enabled": true
+    },
+    "family_doctor": {
+      "modalities": [
+        "clinical"
+      ],
+      "enabled": false
+    },
+    "geriatrician": {
+      "modalities": [
+        "clinical"
+      ],
+      "enabled": false
+    },
+    "radiologist": {
+      "modalities": [
+        "t1",
+        "flair"
+      ],
+      "enabled": false
+    },
+    "pet_specialist": {
+      "modalities": [
+        "pet"
+      ],
+      "enabled": false
+    }
+  },
+  "planning": {
+    "enabled": true,
+    "max_steps": 4
+  },
+  "peer_rounds": 2,
+  "memory": true,
+  "reflection": true,
+  "use_llm": true,
+  "minimum_probability": 0.0
+}

@@ -1,1 +1,31 @@
-data/
+# Local datasets, patient records and generated outputs
+/data/
+/runs/
+/models/
+/configs/local_paths.json
+*.sqlite
+*.sqlite-*
+*.db
+*.npz
+*.npy
+*.pt
+*.pth
+*.joblib
+
+# Python environments and build products
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/

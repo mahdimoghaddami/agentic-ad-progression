@@ -1,0 +1,9 @@
+{
+  "plugin": "agentic_ad.providers:VertexProvider",
+  "options": {
+    "project": "YOUR_GOOGLE_CLOUD_PROJECT",
+    "location": "global",
+    "model": "YOUR_SUPPORTED_GEMINI_MODEL_ID",
+    "allow_cloud": false
+  }
+}

@@ -1,0 +1,59 @@
+from collections import defaultdict, Counter
+from statistics import mean
+from .contracts import CLASSES
+from .store import read_log
+
+def evaluate(path):
+    log = read_log(path)
+    if not log or log[-1]["kind"] != "complete": raise ValueError("Incomplete run; do not report partial results")
+    groups = defaultdict(list)
+    for row in log:
+        if row["kind"] == "score":
+            score = {**row["payload"], "patient": row["patient"]}
+            groups["all_updates"].append(score)
+            if score["primary"]: groups["last_per_episode"].append(score)
+            if score["first"]: groups["first_per_episode"].append(score)
+    def summarize(rows):
+        matrix = [[0]*3 for _ in CLASSES]
+        for r in rows: matrix[CLASSES.index(r["truth"])][CLASSES.index(r["predicted"])] += 1
+        recall = [matrix[i][i]/sum(matrix[i]) if sum(matrix[i]) else None for i in range(3)]
+        f1 = [2*matrix[i][i]/(sum(matrix[i])+sum(row[i] for row in matrix))
+              if sum(matrix[i])+sum(row[i] for row in matrix) else None for i in range(3)]
+        patients = defaultdict(list)
+        for r in rows: patients[r["patient"]].append(r["log_loss"])
+        return {"n": len(rows), "subjects": len(patients), "confusion_matrix_CN_MCI_AD": matrix,
+                "recall": dict(zip(CLASSES, recall)),
+                "balanced_accuracy": mean(recall) if all(v is not None for v in recall) else None,
+                "macro_f1": mean(f1) if all(v is not None for v in f1) else None,
+                "log_loss": mean(r["log_loss"] for r in rows) if rows else None,
+                "brier": mean(r["brier"] for r in rows) if rows else None,
+                "patient_mean_log_loss": mean(mean(v) for v in patients.values()) if patients else None,
+                "coverage": mean(not r["abstained"] for r in rows) if rows else None}
+    output = {"model_status": log[0]["payload"]["status"], "complete": log[-1]["payload"],
+              **{k: summarize(v) for k, v in groups.items()}}
+    calls = [r["payload"].get("usage", {}) for r in log if r["kind"] in ("message", "plan_decision")]
+    attempts = [a for c in calls for a in c.get("attempts", [c])]
+    output["workflow"] = {
+        "messages": sum(r["kind"] == "message" for r in log),
+        "planning_decisions": sum(r["kind"] == "plan_decision" for r in log),
+        "executed_tools": dict(Counter(r["payload"]["action"] for r in log if r["kind"] == "tool_result")),
+        "planning_stops": dict(Counter(r["payload"]["stop_reason"] for r in log if r["kind"] == "plan_complete")),
+        "provider_seconds_recorded": sum(c.get("seconds", 0) for c in calls),
+        "input_tokens_recorded": sum(a.get("input_tokens") or 0 for a in attempts),
+        "output_tokens_recorded": sum(a.get("output_tokens") or 0 for a in attempts),
+        "retried_calls": sum(len(c.get("attempts", [])) > 1 for c in calls),
+        "usage_note": "Recorded successful calls and their retries; failures without usage are excluded. No monetary cost estimate."
+    }
+    primary = groups["last_per_episode"]
+    output["accepted_last_per_episode"] = summarize([r for r in primary if not r["abstained"]])
+    # Optional sklearn metrics; undefined one-class AUC is not replaced with zero.
+    try:
+        from sklearn.metrics import roc_auc_score, average_precision_score
+        at_risk = [r for r in primary if r["previous_diagnosis"] in ("CN", "MCI")]
+        y = [int(CLASSES.index(r["truth"]) > CLASSES.index(r["previous_diagnosis"])) for r in at_risk]
+        p = [sum(r["probabilities"][CLASSES.index(r["previous_diagnosis"])+1:]) for r in at_risk]
+        output["progression"] = {"n": len(y), "auc": roc_auc_score(y, p) if len(set(y)) == 2 else None,
+                                  "average_precision": average_precision_score(y, p) if len(set(y)) == 2 else None}
+    except ImportError:
+        output["progression"] = {"status": "Install .[train] for sklearn metrics"}
+    return output

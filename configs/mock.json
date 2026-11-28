@@ -1,0 +1,45 @@
+{
+  "provider": {
+    "plugin": "agentic_ad.providers:MockProvider",
+    "options": {
+      "model": "qwen2.5:0.5b",
+      "threads": 6
+    }
+  },
+  "predictor": {
+    "plugin": "agentic_ad.predictors:DemoPredictor"
+  },
+  "allow_demo": true,
+  "branches": {
+    "clinical": {
+      "plugin": "agentic_ad.predictors:NumericBranch",
+      "enabled": true
+    },
+    "dti": {
+      "plugin": "agentic_ad.predictors:NumericBranch",
+      "enabled": true
+    }
+  },
+  "experts": {
+    "neurologist": {
+      "modalities": [
+        "clinical"
+      ]
+    },
+    "neuropsychologist": {
+      "modalities": [
+        "clinical"
+      ]
+    },
+    "imaging_technologist": {
+      "modalities": [
+        "dti"
+      ]
+    }
+  },
+  "peer_rounds": 1,
+  "memory": true,
+  "reflection": true,
+  "use_llm": true,
+  "minimum_probability": 0.0
+}

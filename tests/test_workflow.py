@@ -1,0 +1,100 @@
+import copy
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from agentic_ad.cli import config_default, demo_events
+from agentic_ad.contracts import Event, validate_report
+from agentic_ad.engine import replay
+from agentic_ad.store import read_log, Store
+from agentic_ad.evaluation import evaluate
+
+class InvalidProvider:
+    def __init__(self, **kwargs): pass
+    def report(self, role, context):
+        return {"summary": "unsupported", "evidence_ids": ["future_record"], "concerns": [], "request_review": False}, {}
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name)
+        self.config = config_default()
+    def run_case(self, events=None, config=None, name="run"):
+        path = self.path/f"{name}.sqlite"
+        replay(events or demo_events(), config or self.config, path)
+        return read_log(path)
+    def test_score_before_reveal_and_reflect(self):
+        rows = self.run_case()
+        scores = [r["seq"] for r in rows if r["kind"] == "score"]
+        reveal = next(r["seq"] for r in rows if r["kind"] == "reveal" and r["payload"]["evidence_id"] == "dx1")
+        reflection = [r["seq"] for r in rows if r["kind"] == "message" and r["payload"]["stage"] == "reflection"]
+        self.assertEqual(len(scores), 3)
+        self.assertLess(max(scores), reveal)
+        self.assertLess(reveal, min(reflection))
+        self.assertEqual(sum(r["kind"] == "unverified" for r in rows), 1)
+    def test_future_does_not_change_earlier_forecasts(self):
+        first = self.run_case(name="one")
+        events = demo_events()
+        e = events[-1]; events[-1] = Event(**{**e.dictionary(), "values": {"diagnosis": "AD"}})
+        second = self.run_case(events, name="two")
+        get = lambda rows: [r["payload"] for r in rows if r["kind"] == "forecast" and r["day"] < "2021-01-01"]
+        self.assertEqual(get(first), get(second))
+    def test_same_day_evidence_not_used_for_target(self):
+        events = demo_events()+[Event("synthetic-001", "same-day", "2021-01-01", "2021-01-01", "clinical", "assessment", {"x": 99}, "synthetic")]
+        rows = self.run_case(events)
+        prior = [r for r in rows if r["kind"] == "forecast" and r["day"] < "2021-01-01"]
+        self.assertTrue(all("same-day" not in r["payload"]["evidence_ids"] for r in prior))
+        scores = [r["payload"] for r in rows if r["kind"] == "score"]
+        self.assertEqual(sum(s["primary"] for s in scores), 1)
+    def test_patient_isolation(self):
+        events = demo_events()
+        twin = [Event(**{**e.dictionary(), "patient": "synthetic-002"}) for e in events]
+        rows = self.run_case(events+twin)
+        forecasts = [r for r in rows if r["kind"] == "forecast"]
+        a = [r["payload"]["probabilities"] for r in forecasts if r["patient"] == "synthetic-001"]
+        b = [r["payload"]["probabilities"] for r in forecasts if r["patient"] == "synthetic-002"]
+        self.assertEqual(a, b)
+    def test_immutable(self):
+        self.run_case()
+        db = sqlite3.connect(self.path/"run.sqlite")
+        try:
+            with self.assertRaises(sqlite3.IntegrityError): db.execute("DELETE FROM log")
+            with self.assertRaises(sqlite3.IntegrityError): db.execute("UPDATE log SET payload='{}'")
+        finally: db.close()
+        with self.assertRaises(FileExistsError): Store(self.path/"run.sqlite")
+    def test_disabled_dti_never_reaches_reports(self):
+        cfg = copy.deepcopy(self.config); cfg["branches"]["dti"]["enabled"] = False
+        rows = self.run_case(config=cfg)
+        self.assertFalse(any(r["kind"] == "reveal" and r["payload"]["modality"] == "dti" for r in rows))
+    def test_unknown_citation_rejected(self):
+        with self.assertRaises(ValueError):
+            validate_report({"summary": "x", "evidence_ids": ["future"], "concerns": [], "request_review": False}, {"past"})
+    def test_provider_failure_is_visible_and_abstains(self):
+        cfg = copy.deepcopy(self.config)
+        cfg["provider"] = {"plugin": "test_workflow:InvalidProvider"}
+        rows = self.run_case(config=cfg)
+        self.assertGreater(rows[-1]["payload"]["provider_errors"], 0)
+        self.assertTrue(all(r["payload"]["abstained"] for r in rows if r["kind"] == "forecast"))
+    def test_duplicate_diagnosis_requires_resolution(self):
+        events = demo_events()
+        events.append(Event(**{**events[-1].dictionary(), "evidence_id": "dx_duplicate"}))
+        with self.assertRaises(ValueError): self.run_case(events)
+    def test_no_llm_baseline_makes_no_calls(self):
+        cfg = copy.deepcopy(self.config); cfg["use_llm"] = False
+        rows = self.run_case(config=cfg)
+        self.assertFalse(any(r["kind"] == "message" for r in rows))
+    def test_missing_target_class_metric_not_misleading(self):
+        self.run_case()
+        metrics = evaluate(self.path/"run.sqlite")
+        self.assertIsNone(metrics["last_per_episode"]["balanced_accuracy"])
+    def test_abstention_keeps_frozen_probabilities(self):
+        cfg = copy.deepcopy(self.config); cfg["minimum_probability"] = .99
+        rows = self.run_case(config=cfg)
+        self.assertTrue(all(r["payload"]["abstained"] for r in rows if r["kind"] == "forecast"))
+    def test_availability_cannot_precede_observation(self):
+        with self.assertRaises(ValueError):
+            Event("p", "e", "2020-02-01", "2020-01-01", "dti", "derived_dti", {}, "synthetic")
+
+if __name__ == "__main__": unittest.main()
