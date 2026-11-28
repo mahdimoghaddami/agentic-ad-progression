@@ -62,6 +62,17 @@ def replay(events, config, output):
         evidence = [e.dictionary() for e in history if scope is None or e.modality in scope or e.kind == "diagnosis"]
         # Models consume full numeric features. LLMs get explicitly labeled deterministic summaries.
         for e in evidence:
+            if e["modality"] in ("fc", "smri"):
+                original = e["values"]
+                summary = {k: v for k, v in original.items() if k.startswith("qc.") or k in ("global.eTIV", "global.BrainSegVol", "global.lh_MeanThickness", "global.rh_MeanThickness", "pearson_fc.mean", "partial_fc.mean")}
+                groups = {}
+                for k, v in original.items():
+                    if k.startswith("roi.") and type(v) in (int, float):
+                        groups.setdefault(k.split(".", 2)[2], []).append(v)
+                for name, vals in groups.items():
+                    summary[name + ".regional_mean"] = sum(vals) / len(vals)
+                e["values"] = summary
+                e["representation"] = "regional means and coverage for LLM; predictor receives all imported numeric features"
             if e["modality"] == "dti":
                 original = e["values"]
                 summarized = {k: v for k, v in original.items() if k.startswith("qc.")}
