@@ -9,7 +9,7 @@ ROLE_GUIDANCE = {
     "lead": "Integrate reports and executed tool results. Preserve unresolved concerns and request review where needed.",
     "neurologist": "Summarize the revealed diagnostic trajectory. Do not infer unobserved diagnoses or etiology.",
     "neuropsychologist": "Describe cognitive and functional measurements and their dates. Distinguish measured change from interpretation.",
-    "imaging_technologist": "Check provided DTI coverage and QC flags. Do not claim to have reviewed raw images or scanner metadata that are absent."
+    "imaging_technologist": "Check provided DTI, functional-connectivity and structural-MRI measurements, coverage and QC fields. Regional averages are summaries, not spatial lesion assessments. Do not claim to have reviewed raw images or scanner metadata that are absent."
 }
 
 SYSTEM = (
