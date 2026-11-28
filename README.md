@@ -20,6 +20,7 @@ agentic-ad-progression/
 │   └── fc_matrices/                # .npz functional connectivity matrices for different atlases
 │       ├── schaefer200_subcort14/   # 214×214 (Schaefer 200 + Harvard-Oxford Subcortical 14)
 │       └── destrieux148_subcort14/  # 162×162 (Destrieux 148 + Harvard-Oxford Subcortical 14)
+│   └── sMRI_features/                # structural mri feature 
 ├── runs/                          # Generated logs and outputs; excluded from Git
 ├── pyproject.toml
 └── .python-version
