@@ -70,14 +70,14 @@ Demo scenarios are synthetic. Their numerical probabilities are preset placehold
 
 ## Functional-connectivity data
 
-Place the extracted folder at **`data/fc_matrices/`**, using an underscore. Both Google Drive ZIP parts contribute files to this same directory; they should not become separate datasets or an extra nested `fc_matrices/fc_matrices` folder.
+Place the extracted folder at **`data/fc_matrices/`**, using an underscore. 
 
-The supplied local collection contains 3,215 `.npz` files per atlas:
+The local collection contains 3,215 `.npz` files per atlas:
 
 - `schaefer200_subcort14`: 214 regions.
 - `destrieux148_subcort14`: 162 regions.
 
-Inspected files contain Pearson and partial-correlation matrices, regional time series, ALFF/fALFF, ROI coverage and validity information, and motion-related metadata. Collection manifests and atlas-label files accompany the matrices.
+Files contain Pearson and partial-correlation matrices, regional time series, ALFF/fALFF, ROI coverage and validity information, and motion-related metadata. Collection manifests and atlas-label files accompany the matrices.
 
 **Integration status:** these FC matrices are available as local input files, but an FC-to-event adapter and predictive FC branch are not implemented yet. `agentic_ad/dti.py` reads DTI-derived ROI/tract files; it does not read these functional-connectivity archives. Running a demo does not load the FC dataset.
 
