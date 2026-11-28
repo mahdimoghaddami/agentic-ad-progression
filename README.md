@@ -70,7 +70,7 @@ Demo scenarios are synthetic. Their numerical probabilities are preset placehold
 
 ## Functional-connectivity data
 
-Place the extracted folder at **`data/fc_matrices/`**, using an underscore. 
+Place the extracted folder at **`data/fc_matrices/`**. 
 
 The local collection contains 3,215 `.npz` files per atlas:
 
