@@ -2,14 +2,16 @@ import json
 import os
 import time
 import urllib.request
-from .contracts import REPORT_SCHEMA
+from .contracts import report_schema
 from .planning import PLAN_SYSTEM
 
 ROLE_GUIDANCE = {
-    "lead": "Integrate reports and executed tool results. Preserve unresolved concerns and request review where needed.",
-    "neurologist": "Summarize the revealed diagnostic trajectory. Do not infer unobserved diagnoses or etiology.",
-    "neuropsychologist": "Describe cognitive and functional measurements and their dates. Distinguish measured change from interpretation.",
-    "imaging_technologist": "Check provided DTI, functional-connectivity and structural-MRI measurements, coverage and QC fields. Regional averages are summaries, not spatial lesion assessments. Do not claim to have reviewed raw images or scanner metadata that are absent."
+    "lead": "Integrate reports, conflicts and executed tool results. Use model_drivers and the experts' revisions to explain what changed since the previous forecast. Preserve unresolved concerns and request review where needed.",
+    "neurologist": "Interpret the revealed diagnostic trajectory and clinical scores via brief and tool results. Do not infer unobserved diagnoses or etiology.",
+    "neuropsychologist": "Describe cognitive and functional measurements and their dates. Distinguish measured change from interpretation; consider practice effects and mood.",
+    "radiologist": "Interpret structural MRI atrophy and DTI microstructure/connectivity from the supplied normalized measurements. Deviation scores are unvalidated screening heuristics, not AD-specific findings. Do not supply anatomical names when the mapping is unverified. You review derived measurements, not raw images; no lesion or vascular claims.",
+    "imaging_technologist": "Judge data quality only: completeness, motion, extreme values, whole-brain offsets, scan timing. Say whether imaging findings can be trusted. Do not interpret disease.",
+    "geriatrician": "Comment on function, mood and non-AD contributors visible in the supplied scores. No treatment advice.",
 }
 
 SYSTEM = (
@@ -20,6 +22,15 @@ SYSTEM = (
     "A wrong forecast does not invalidate every finding. Keep summary under 60 words."
     " CN means cognitively normal. MCI means mild cognitive impairment. AD means Alzheimer's disease."
     " Never invent alternative expansions. Use the most recent revealed measurements when describing current values."
+    " The brief and tool_results hold machine-computed numbers and findings: quote them exactly, never recompute or embellish."
+    " stance predicts whether the NEXT recorded diagnosis will be higher, equal or lower than the latest revealed diagnosis, or insufficient. Existing impairment alone is not evidence of future progression. Imaging quality roles should use insufficient for diagnostic stance."
+    " confidence is low, medium or high; lower it when evidence is missing, stale, conflicting or QC-flagged."
+    " revision says how this assessment compares with your previous one (initial, unchanged, strengthened, weakened, reversed) and what_changed names the new evidence or tool result responsible."
+    " next_check may request ONE follow-up tool from available_checks, with a target when the tool lists targets, or none when nothing is unclear."
+    " new_evidence_ids lists records newly available at this update. Do not say no new evidence when that list is nonempty; unchanged probabilities can coexist with new evidence."
+    " Choose exactly one tool target or the empty string for all applicable measurements; never combine targets. A change threshold is a difference between visits, NOT a diagnostic cutoff for a single score. Never call scores normal or CN based on a change threshold. An insufficient trajectory means change cannot be estimated, not normal cognition."
+    " peer_messages (at most two) are addressed to a named role or the lead: share context, challenge a claim citing evidence IDs, or request a recheck."
+    " Messages in inbox were addressed to you; answer them or say why you cannot."
 )
 
 def post(url, body, timeout, headers=None):
@@ -29,12 +40,28 @@ def post(url, body, timeout, headers=None):
         return json.load(response)
 
 class MockProvider:
+    """Deterministic offline stand-in: derives a stance from tool signals and asks for one check."""
     def __init__(self, **kwargs): pass
 
     def report(self, role, context):
-        ids = [e["evidence_id"] for e in context["evidence"]]
+        index = context.get("evidence_index") or [{"id": e["evidence_id"]} for e in context.get("evidence", [])]
+        ids = [e["id"] for e in index]
+        results = context.get("tool_results", [])
+        temporal_tools = {"cognitive_trajectory", "dti_change_map"}
+        signals = [v.get("signal") for k, v in context.get("brief", {}).items() if k in temporal_tools and isinstance(v, dict)]
+        signals += [r["result"].get("signal") for r in results if r.get("tool") in temporal_tools and isinstance(r.get("result"), dict)]
+        if role == "imaging_technologist": signals = []
+        stance = "progressing" if "adverse" in signals else "stable" if "benign" in signals else "insufficient"
+        history = context.get("stance_history", [])
+        previous = history[-1]["stance"] if history else None
+        revision = "initial" if previous is None else "unchanged" if previous == stance else "reversed"
+        done = {r.get("tool") for r in results}
+        wanted = next((n for n in context.get("available_checks", {}) if n not in done), "none") \
+            if context.get("stage") in ("independent", "peer_1", "peer_2", "check") and len(results) < 1 else "none"
         return {"summary": f"Offline workflow report: {role}; {len(ids)} available records.",
-                "evidence_ids": ids[-3:], "concerns": [], "request_review": False}, {"provider": "mock", "seconds": 0}
+                "evidence_ids": ids[-3:], "concerns": [], "request_review": False,
+                "stance": stance, "confidence": "medium" if stance != "insufficient" else "low", "revision": revision,
+                "what_changed": "", "next_check": {"tool": wanted, "target": ""}, "peer_messages": []}, {"provider": "mock", "seconds": 0}
 
     def plan(self, context, schema):
         available = context["available_tools"]
@@ -50,7 +77,8 @@ class OllamaProvider:
         self.think = think
 
     def report(self, role, context):
-        return self.structured(role, context, REPORT_SCHEMA, SYSTEM + " " + ROLE_GUIDANCE.get(role, ""))
+        schema = report_schema(list(context.get("available_checks", {})), list(context.get("peer_roles", [])), context.get("check_targets"))
+        return self.structured(role, context, schema, SYSTEM + " " + ROLE_GUIDANCE.get(role, ""))
 
     def plan(self, context, schema):
         return self.structured("lead_planner", context, schema, PLAN_SYSTEM)
@@ -88,7 +116,8 @@ class VertexProvider:
         self.project, self.location, self.model, self.timeout = project, location, model, timeout
 
     def report(self, role, context):
-        return self.structured(role, context, REPORT_SCHEMA, SYSTEM + " " + ROLE_GUIDANCE.get(role, ""))
+        schema = report_schema(list(context.get("available_checks", {})), list(context.get("peer_roles", [])), context.get("check_targets"))
+        return self.structured(role, context, schema, SYSTEM + " " + ROLE_GUIDANCE.get(role, ""))
 
     def plan(self, context, schema):
         return self.structured("lead_planner", context, schema, PLAN_SYSTEM)

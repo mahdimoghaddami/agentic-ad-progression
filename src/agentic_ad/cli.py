@@ -13,7 +13,7 @@ def config_default(provider="mock"):
         "experts": {"neurologist": {"modalities": ["clinical"]},
                     "neuropsychologist": {"modalities": ["clinical"]},
                     "imaging_technologist": {"modalities": ["dti"]}},
-        "peer_rounds": 1, "memory": True, "reflection": True, "use_llm": True,
+        "peer_rounds": 1, "expert_checks": 2, "memory": True, "reflection": True, "use_llm": True,
         "minimum_probability": .0}
 
 def demo_events():
@@ -34,6 +34,7 @@ def main():
                       help="Bounded tool replanning (default on; --no-planning disables it)")
     demo.add_argument("--scenario", choices=["basic", "changing", "missing_dti"], default="basic")
     demo.add_argument("--max-steps", type=int, default=4)
+    demo.add_argument("--expert-checks", type=int, default=2, help="Tool checks each specialist may run per event (0 disables)")
     demo.add_argument("--planner", choices=["llm", "rules"], default="llm")
     inv = sub.add_parser("inventory"); inv.add_argument("--clinical-root", required=True); inv.add_argument("--out")
     imp = sub.add_parser("import-clinical"); imp.add_argument("--clinical-root", required=True)
@@ -52,6 +53,17 @@ def main():
     trace = sub.add_parser("trace"); trace.add_argument("--run", required=True); trace.add_argument("--out", required=True)
     tr = sub.add_parser("train"); tr.add_argument("--events", required=True); tr.add_argument("--config", required=True)
     tr.add_argument("--split", required=True); tr.add_argument("--out", required=True)
+    tr.add_argument("--c", type=float, default=1.0, help="Inverse L2 strength; use <1 with many correlated group features")
+    nm = sub.add_parser("build-norms", help="Build frozen CN reference norms from TRAINING subjects only")
+    nm.add_argument("--events", required=True); nm.add_argument("--split", required=True, help="JSON with a train list"); nm.add_argument("--out", required=True)
+    nm.add_argument("--min-n", type=int, default=20)
+    nm.add_argument("--atlas-labels")
+    ins = sub.add_parser("inspect", help="Run one cheap tool on one patient/date without any LLM")
+    ins.add_argument("--events", required=True); ins.add_argument("--patient", required=True); ins.add_argument("--day", required=True)
+    ins.add_argument("--atlas-labels"); ins.add_argument("--atlas-labels-verified", action="store_true")
+    ins.add_argument("--tool", required=True); ins.add_argument("--target", default=""); ins.add_argument("--norms")
+    sc = sub.add_parser("schema-check", help="Report which allowlisted clinical columns exist in your release")
+    sc.add_argument("--clinical-root", required=True)
     ab = sub.add_parser("ablations"); ab.add_argument("--events", required=True); ab.add_argument("--config", required=True)
     ab.add_argument("--out", required=True)
     args = parser.parse_args()
@@ -68,6 +80,7 @@ def main():
         elif cfg["provider"]["options"]["model"].split(":")[0] == "qwen3":
             cfg["provider"]["options"]["think"] = False
         if args.smoke: cfg.update(experts={}, peer_rounds=0)
+        cfg["expert_checks"] = args.expert_checks
         cfg["planning"] = {"enabled": args.planning, "max_steps": args.max_steps, "mode": args.planner}
         from .scenarios import scenario
         result = replay(scenario(args.scenario), cfg, args.out)
@@ -98,7 +111,36 @@ def main():
     elif args.command == "train":
         from .predictors import train
         cfg = read(args.config)
-        result = train(eligible_events(read_events(args.events), cfg), make_branches(cfg), read(args.split), args.out)
+        result = train(eligible_events(read_events(args.events), cfg), make_branches(cfg), read(args.split), args.out, args.c)
+    elif args.command == "build-norms":
+        from .norms import build_norms, write_norms
+        split = read(args.split)
+        from .regions import load_labels
+        groups = [set(split.get(k, [])) for k in ("train", "validation", "test")]
+        if any(groups[i] & groups[j] for i in range(3) for j in range(i)): raise ValueError("Subject split overlap")
+        result = write_norms(build_norms(read_events(args.events), split["train"], args.min_n, load_labels(args.atlas_labels) if args.atlas_labels else None), args.out)
+    elif args.command == "inspect":
+        from .norms import Norms
+        from .experts import Toolbox
+        from .tools import ToolContext
+        events = [e for e in read_events(args.events) if e.patient == args.patient and e.available_at <= args.day]
+        norms = Norms.load(args.norms) if args.norms else Norms()
+        norms.assert_disjoint({args.patient})
+        from .regions import load_labels
+        result = Toolbox({"branches": {m: {} for m in ("clinical", "dti", "smri", "fc")}}).run(
+            args.tool, events, args.patient, args.day, ToolContext(norms, load_labels(args.atlas_labels) if args.atlas_labels else None, atlas_verified=args.atlas_labels_verified), args.target)
+    elif args.command == "schema-check":
+        import csv
+        from .adni import TABLES, find
+        result = {}
+        for table, (_, date_column, fields) in TABLES.items():
+            files = find(args.clinical_root, table)
+            if not files: result[table] = "table file not found"; continue
+            if len(files) != 1:
+                result[table] = {"error": "multiple releases", "files": [str(p) for p in files]}; continue
+            with files[0].open(encoding="utf-8-sig", newline="") as handle: header = next(csv.reader(handle), [])
+            result[table] = {"file": files[0].name, "date_column_present": date_column in header,
+                             "fields_missing": [f for f in fields if f not in header], "has_PTID": "PTID" in header}
     elif args.command == "ablations":
         cfg, events = read(args.config), read_events(args.events)
         variants = {"fixed_predictor": {"use_llm": False, "reflection": False},
@@ -110,7 +152,12 @@ def main():
                     "memory_reflection": {"reflection": True},
                     "no_replanning": {"planning": {"enabled": False}},
                     "bounded_replanning": {"planning": {"enabled": True, "max_steps": 2, "mode": "llm"}},
-                    "deterministic_tools": {"planning": {"enabled": True, "max_steps": 2, "mode": "rules"}}}
+                    "deterministic_tools": {"planning": {"enabled": True, "max_steps": 2, "mode": "rules"}},
+                    "experts_no_requested_checks": {"expert_checks": 0}, "experts_with_requested_checks": {"expert_checks": 2},
+                    "no_conflict_review": {"conflicts": {"review": False}}}
+        for role, spec in cfg.get("experts", {}).items():     # leave-one-role-out: which experts earn their cost?
+            if spec.get("enabled", True):
+                variants[f"drop_{role}"] = {"experts": {**cfg["experts"], role: {**spec, "enabled": False}}}
         result = {}
         folder = Path(args.out); folder.mkdir(parents=True, exist_ok=False)
         for name, patch in variants.items():

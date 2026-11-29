@@ -1,5 +1,6 @@
 from collections import defaultdict, Counter
 from statistics import mean
+from datetime import date
 from .contracts import CLASSES
 from .store import read_log
 
@@ -9,7 +10,8 @@ def evaluate(path):
     groups = defaultdict(list)
     for row in log:
         if row["kind"] == "score":
-            score = {**row["payload"], "patient": row["patient"]}
+            score = {**row["payload"], "patient": row["patient"],
+                     "lead_days": (date.fromisoformat(row["day"]) - date.fromisoformat(row["payload"]["issued_at"])).days}
             groups["all_updates"].append(score)
             if score["primary"]: groups["last_per_episode"].append(score)
             if score["first"]: groups["first_per_episode"].append(score)
@@ -44,6 +46,26 @@ def evaluate(path):
         "retried_calls": sum(len(c.get("attempts", [])) > 1 for c in calls),
         "usage_note": "Recorded successful calls and their retries; failures without usage are excluded. No monetary cost estimate."
     }
+    buckets = {"0-90d": (0, 90), "91-180d": (91, 180), "181-365d": (181, 365), ">365d": (366, 10**6)}
+    output["by_lead_time"] = {name: summarize([r for r in groups["all_updates"] if lo <= r["lead_days"] <= hi])
+                              for name, (lo, hi) in buckets.items()}
+    # Per-role stance accuracy from the executable scorecards (final stance vs what actually happened).
+    roles = defaultdict(lambda: {"scored": 0, "first_scored": 0, "final_correct": 0, "first_correct": 0, "updates": 0, "stance_changes": 0, "checks": 0})
+    for row in log:
+        if row["kind"] != "expert_scorecard": continue
+        for role, c in row["payload"].items():
+            r = roles[role]; r["updates"] += c["n_updates"]; r["stance_changes"] += c["n_stance_changes"]; r["checks"] += c["checks_used"]
+            if c["final_correct"] is not None:
+                r["scored"] += 1; r["final_correct"] += int(c["final_correct"])
+            if c["first_correct"] is not None:
+                r["first_scored"] += 1; r["first_correct"] += int(c["first_correct"])
+    output["expert_stance_accuracy"] = {k: {**v, "first_accuracy": v["first_correct"] / v["first_scored"] if v["first_scored"] else None, "final_accuracy": v["final_correct"] / v["scored"] if v["scored"] else None}
+                                        for k, v in roles.items()}
+    output["workflow"]["brief_tools"] = dict(Counter(f'{r["payload"]["role"]}:{r["payload"]["tool"]}' for r in log if r["kind"] == "brief_tool"))
+    output["workflow"]["tool_errors"] = sum(r["kind"] in ("tool_error", "expert_check_error") for r in log)
+    output["workflow"]["expert_checks"] = dict(Counter(f'{r["payload"]["role"]}:{r["payload"]["tool"]}' for r in log if r["kind"] == "expert_check"))
+    output["workflow"]["expert_revisions_changed"] = sum(r["payload"]["changed"] for r in log if r["kind"] == "expert_revision")
+    output["workflow"]["peer_messages"] = sum(r["kind"] == "peer_message" for r in log)
     primary = groups["last_per_episode"]
     output["accepted_last_per_episode"] = summarize([r for r in primary if not r["abstained"]])
     # Optional sklearn metrics; undefined one-class AUC is not replaced with zero.

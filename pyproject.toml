@@ -1,6 +1,6 @@
 [project]
 name = "agentic-ad-progression"
-version = "0.2.0"
+version = "0.3.0"
 description = "Auditable longitudinal agent workflow for multimodal Alzheimer's disease research"
 readme = "README.md"
 authors = [

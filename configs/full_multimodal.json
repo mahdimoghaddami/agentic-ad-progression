@@ -1,0 +1,101 @@
+{
+  "_comment": "Full multimodal replay with specialist tool checks. Build norms and train the predictor on TRAINING subjects first (see docs/TOOLS.md). Set a branch enabled=false when that modality is not on this machine.",
+  "provider": {
+    "plugin": "agentic_ad.providers:OllamaProvider",
+    "options": {
+      "model": "qwen3:4b",
+      "threads": 6,
+      "think": false
+    }
+  },
+  "predictor": {
+    "plugin": "agentic_ad.predictors:SklearnPredictor",
+    "options": {
+      "artifact": "models/next_dx_grouped.joblib"
+    }
+  },
+  "evaluation_split": "test",
+  "allow_demo": false,
+  "norms": "models/cn_norms.json",
+  "branches": {
+    "clinical": {
+      "plugin": "agentic_ad.predictors:GroupedBranch",
+      "enabled": true
+    },
+    "dti": {
+      "plugin": "agentic_ad.predictors:GroupedBranch",
+      "enabled": true
+    },
+    "smri": {
+      "plugin": "agentic_ad.predictors:GroupedBranch",
+      "enabled": true
+    },
+    "fc": {
+      "plugin": "agentic_ad.predictors:GroupedBranch",
+      "enabled": false
+    }
+  },
+  "experts": {
+    "neurologist": {
+      "modalities": [
+        "clinical"
+      ],
+      "enabled": true
+    },
+    "neuropsychologist": {
+      "modalities": [
+        "clinical"
+      ],
+      "enabled": true
+    },
+    "radiologist": {
+      "modalities": [
+        "smri",
+        "dti"
+      ],
+      "enabled": true
+    },
+    "imaging_technologist": {
+      "modalities": [
+        "dti",
+        "fc",
+        "smri"
+      ],
+      "enabled": true
+    },
+    "geriatrician": {
+      "modalities": [
+        "clinical"
+      ],
+      "enabled": false
+    },
+    "family_doctor": {
+      "modalities": [
+        "clinical"
+      ],
+      "enabled": false
+    },
+    "pet_specialist": {
+      "modalities": [
+        "pet"
+      ],
+      "enabled": false
+    }
+  },
+  "expert_checks": 2,
+  "skip_quiet_updates": true,
+  "conflicts": {
+    "review": true
+  },
+  "planning": {
+    "enabled": true,
+    "max_steps": 4
+  },
+  "peer_rounds": 1,
+  "memory": true,
+  "reflection": true,
+  "use_llm": true,
+  "minimum_probability": 0.0,
+  "memory_reports": 4,
+  "atlas_labels_verified": false
+}

@@ -8,6 +8,19 @@ import re
 from .contracts import Event
 from .adni import write_events
 
+def graph_metrics(matrix):
+    """Global density and weighted efficiency of the 116x116 tract-count graph (a few ms with numpy).
+    Skipped silently when numpy is absent so the core package keeps zero dependencies."""
+    try: import numpy as np
+    except ImportError: return {}
+    m = np.array(matrix, dtype=float); np.fill_diagonal(m, 0.0); m = np.maximum(m, m.T)
+    n = len(m); out = {"tract.density": float((m > 0).sum() / (n * (n - 1)))}
+    w = np.log1p(m); dist = np.where(w > 0, 1.0 / np.where(w > 0, w, 1), np.inf); np.fill_diagonal(dist, 0.0)
+    for k in range(n): dist = np.minimum(dist, dist[:, k:k+1] + dist[k:k+1, :])
+    inv = np.where(np.isfinite(dist) & (dist > 0), 1.0 / np.where(dist > 0, dist, 1), 0.0)
+    out["tract.global_efficiency"] = float(inv.sum() / (n * (n - 1)))
+    return out
+
 def export_existing(roi_root, tract_root, output, subjects=None, limit=None):
     root = Path(roi_root)
     if not root.is_dir(): raise FileNotFoundError(root)
@@ -49,6 +62,7 @@ def export_existing(roi_root, tract_root, output, subjects=None, limit=None):
                 weights = [v for j, v in enumerate(row) if j != i]
                 values[f"tract.{i+1:03d}.strength"] = sum(weights)
                 values[f"tract.{i+1:03d}.degree"] = sum(v > 0 for v in weights)
+            values.update(graph_metrics(matrix))
             sources.append(f"{counts};sha256={hashlib.sha256(counts.read_bytes()).hexdigest()}")
         values["qc.tract_available"] = int(bool(counts and counts.is_file()))
         events.append(Event(patient, f"dti:{folder.name}", day, day, "dti", "derived_dti", values,

@@ -137,7 +137,7 @@ To reproduce the combined input, first import subject-filtered Schaefer events w
 
 This helper maps the existing case display alias to its source PTID using the local manifest and adds imaging observations only within the documented case period. It preserves the prior diagnosis context and original dates. Use fresh output names when rerunning. The local full imports contain 3,215 FC sessions and 3,215 sMRI sessions across 1,321 participants each; the prepared replay remains a one-participant example, while the source folders contain the broader available data. Remove `--subjects` to import the full available collection; this does not create a validated evaluation cohort.
 
-The numeric branches receive imported regional features; language-model reports receive compact regional averages, coverage and selected global measurements. The imaging role reviews supplied measurements and quality fields, not raw scans. To use Ollama, copy this configuration and change its provider to `agentic_ad.providers:OllamaProvider` with your local model options. Training and held-out evaluation are separate steps; successful replay is not evidence of predictive accuracy.
+Numeric branches receive the configured regional or grouped features. Specialists receive compact tool briefs, can request bounded follow-up checks, and exchange addressed peer messages; complete evidence and tool results remain in the log. The imaging role reviews supplied measurements and quality fields, not raw scans. To use Ollama, copy this configuration and change its provider to `agentic_ad.providers:OllamaProvider` with your local model options. Training and held-out evaluation are separate steps; successful replay is not evidence of predictive accuracy.
 
 All patient data, generated events, local manifests, models and run outputs remain excluded from Git. Only synthetic examples belong in `examples/`.
 
@@ -171,3 +171,19 @@ The optional training test requires the `train` extra. Offline checks validate s
 The complete copy inventory is recorded in `data/provenance/full_feature_copy_manifest.json`, with original locations, destination paths and SHA-256 checksums. Earlier case-copy manifests are retained as historical provenance; their former generated-output paths may precede the folder reorganization. Files present on disk are not necessarily enabled model inputs. Do not train directly on metadata or merge overlapping feature collections without an explicit schema and participant split.
 
 The source-copy verification covered **57349 files** (0.938 GB), in addition to the existing FC and sMRI data. See [Data layout](docs/DATA_LAYOUT.md) for collection boundaries and full-cohort import commands.
+
+
+## Expert tools and evaluation (v0.3)
+
+Specialists can request bounded data checks, revise their assessments, and exchange addressed messages. Thirteen specialist tools support clinical trajectories, imaging measurements, QC, temporal alignment and model explanations. Evaluation includes lead-time buckets, expert stance scorecards and separate automatic-brief/expert/lead tool counts. Numeric predictions still come from the configured predictor, not from an agent vote.
+
+`configs/multimodal_workflow.json` is an offline mock workflow with preset probabilities. `configs/full_multimodal.json` is a template requiring separately trained predictor and norm artifacts. Atlas anatomy is unverified by default: named AAL interpretations are withheld, while global and numeric-index measurements remain available. Current sMRI exports lack hippocampal and amygdala volumes; tools explicitly report that missingness. Scanner metadata is added on sMRI re-import.
+
+```powershell
+python -m agentic_ad schema-check --clinical-root data/clinical
+python -m agentic_ad replay --events data/processed/combined_events.jsonl --config configs/multimodal_workflow.json --out runs/v03_example.sqlite
+python -m agentic_ad evaluate --run runs/v03_example.sqlite --out runs/v03_example.metrics.json
+python -m agentic_ad trace --run runs/v03_example.sqlite --out runs/v03_example_trace
+```
+
+Use a fresh output name for each run. See [Tools and configuration](docs/TOOLS.md) and [Integration review](docs/V03_REVIEW.md) for changes, verified data schemas, local test scope and remaining limitations. Synthetic tests and a bounded local Qwen3 4B smoke test do not establish clinical accuracy. No trained norms or predictive model are supplied by this integration.

@@ -46,6 +46,12 @@
         "fc",
         "smri"
       ]
+    },
+    "radiologist": {
+      "modalities": [
+        "smri",
+        "dti"
+      ]
     }
   },
   "peer_rounds": 1,
@@ -53,5 +59,7 @@
   "reflection": true,
   "use_llm": true,
   "minimum_probability": 0.0,
-  "memory_reports": 3
+  "memory_reports": 3,
+  "expert_checks": 2,
+  "atlas_labels_verified": false
 }

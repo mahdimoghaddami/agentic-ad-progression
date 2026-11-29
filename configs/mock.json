@@ -41,5 +41,7 @@
   "memory": true,
   "reflection": true,
   "use_llm": true,
-  "minimum_probability": 0.0
+  "minimum_probability": 0.0,
+  "expert_checks": 2,
+  "atlas_labels_verified": false
 }

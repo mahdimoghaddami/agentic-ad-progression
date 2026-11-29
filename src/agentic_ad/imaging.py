@@ -103,7 +103,13 @@ def smri_events(root, subjects=None):
             if tag in records: raise ValueError("Duplicate sMRI session")
             # Explicit measurement names; never import Diagnosis, Age, Visit or Days_Apart.
             volumes = [k for k in row if k.endswith("_Volume_mm3")]
-            records[tag] = [patient, day, numeric(row, (*GLOBAL, *volumes), "global."), set()]
+            values = numeric(row, (*GLOBAL, *volumes), "global.")
+            for source, key in (("ScannerManufacturer", "qc.scanner_manufacturer"), ("ScannerModel", "qc.scanner_model"), ("MRIProtocolPhase", "qc.protocol_phase")):
+                if row.get(source, "").strip(): values[key] = row[source].strip()
+            if row.get("MagneticFieldStrength"):
+                field = numeric(row, ("MagneticFieldStrength",))
+                if field: values["qc.field_strength_t"] = field["MagneticFieldStrength"]
+            records[tag] = [patient, day, values, set()]
     with cortical_path.open(encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
             if row["session_tag"] not in records: continue
