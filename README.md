@@ -41,6 +41,8 @@ The implementation package retains the name `agentic_ad`. The command `agentic-a
 
 Python 3.10 or newer is required. `.python-version` selects Python 3.13 for local development. The core workflow has no third-party Python dependencies; training dependencies are optional.
 
+For the course experiments, see the [Project 2 evaluation protocol](docs/PROJECT2_EVALUATION.md) for the cohort audit, matched predictor baselines, three agent ablations, and evidence export commands.
+
 From the repository root in PowerShell:
 
 ```powershell
