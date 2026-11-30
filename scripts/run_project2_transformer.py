@@ -114,9 +114,10 @@ def main():
         for p in agent_subjects
     )
     agent_subset_info = {
+        **describe_episodes(agent_eps),
+        "n_subjects": len(agent_subjects),
         "subjects": agent_subjects,
         "total_date_batches": total_batches,
-        **describe_episodes(agent_eps),
     }
     write_json(out / "agent_test_subjects.json", agent_subset_info)
     print(

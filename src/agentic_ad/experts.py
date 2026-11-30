@@ -15,7 +15,7 @@ BRIEF_TOOLS = {
     "radiologist": ("structural_atrophy", "dti_regional_profile"),
     "imaging_technologist": ("dti_quality", "fc_summary"),
     "geriatrician": ("cognitive_profile",),
-    "lead": ("temporal_alignment", "cross_modality_concordance"),
+    "lead": ("diagnosis_history", "temporal_alignment", "cross_modality_concordance"),
 }
 ALL_LEAD_BRIEF_TOOLS = (
     "diagnosis_history", "cognitive_profile", "cognitive_trajectory",

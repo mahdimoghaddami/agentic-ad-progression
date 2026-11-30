@@ -72,6 +72,9 @@ def replay(events, config, output):
     toolbox = Toolbox(config)
     max_checks = config.get("expert_checks", 0)
     skip_quiet = config.get("skip_quiet_updates", True)
+    forecast_days = config.get("forecast_days")
+    if forecast_days is not None:
+        forecast_days = {p: set(days) for p, days in forecast_days.items()}
     predictor_hash = predictor.fingerprint if predictor is not None else "none"
     predictor_status = predictor.status if predictor is not None else "AGENTIC_LLM_NEXT_DX"
     store = Store(output)
@@ -201,7 +204,7 @@ def replay(events, config, output):
     try:
         for patient, day, batch in schedule:
             s = states.setdefault(patient, {"history": [], "memory": {}, "reports": {}, "pending": [], "episode": 0,
-                                            "stance_log": {}, "briefs": {}, "conflicts": []})
+                                            "stance_log": {}, "briefs": {}, "conflicts": [], "changed_since_forecast": set()})
             s["conflicts"] = []
             s["checks_used"] = defaultdict(int); s["checks_done"] = defaultdict(set); s["tool_flags"] = []
             diagnoses = [e for e in batch if e.kind == "diagnosis"]
@@ -238,39 +241,49 @@ def replay(events, config, output):
                 store.add("reveal", patient, day, event.dictionary())
             s["input_audit"] = EvidenceAudit().run(s["history"], patient, day)
             store.add("input_audit", patient, day, s["input_audit"])
-            if predictor is not None:
-                values = features(s["history"], day, branches)
-                p = probabilities(predictor.predict(values))
-                drivers = None
-                if hasattr(predictor, "explain"):
-                    try: drivers = predictor.explain(values, s.get("last_values") if s["pending"] else None)
-                    except Exception: drivers = None
-                s["last_values"] = values
-                s["model_output"] = {"probabilities": dict(zip(CLASSES, p)), "status": predictor.status, "drivers": drivers,
-                                     "evidence_ids": [e.evidence_id for e in s["history"]]}
-            else:
-                p, drivers = None, None
-                s["model_output"] = None
-            ctx = ToolContext(norms, labels, s["model_output"], s["pending"][-1] if s["pending"] else None, atlas_verified=config.get("atlas_labels_verified", False))
+            s["changed_since_forecast"].update(e.modality for e in batch if e.kind != "diagnosis")
+            should_forecast = forecast_days is None or day in forecast_days.get(patient, ())
             changed = {e.modality for e in batch}
-            roles = [r for r, spec in config.get("experts", {}).items()
-                     if spec.get("enabled", True) and (diagnoses or changed & set(spec["modalities"]))]
-            if not config.get("use_llm", True): roles = []
-            active = tuple(roles)
-            # Deterministic briefs: compact tool digests replace raw evidence dumps in every model context.
-            s["briefs"] = {}
-            if config.get("use_llm", True):
-                for role in [*roles, "lead"]:
-                    s["briefs"][role], berrors = toolbox.brief(role, s["history"], patient, day, ctx)
-                    tool_errors += berrors
-                    for name, item in s["briefs"][role].items():
-                        store.add("brief_tool", patient, day, {"role": role, "tool": name, "result": item})
-                        if "error" not in item: s["briefs"][role][name] = compact(item)
-                        if "error" in item: s["tool_flags"].append(f"{role}:{name} failed")
+            if should_forecast:
+                if predictor is not None:
+                    values = features(s["history"], day, branches)
+                    p = probabilities(predictor.predict(values))
+                    drivers = None
+                    if hasattr(predictor, "explain"):
+                        try: drivers = predictor.explain(values, s.get("last_values") if s["pending"] else None)
+                        except Exception: drivers = None
+                    s["last_values"] = values
+                    s["model_output"] = {"probabilities": dict(zip(CLASSES, p)), "status": predictor.status, "drivers": drivers,
+                                         "evidence_ids": [e.evidence_id for e in s["history"]]}
+                else:
+                    p, drivers = None, None
+                    s["model_output"] = None
+                ctx = ToolContext(norms, labels, s["model_output"], s["pending"][-1] if s["pending"] else None, atlas_verified=config.get("atlas_labels_verified", False))
+                have_modalities = {e.modality for e in s["history"] if e.kind != "diagnosis"}
+                relevant = (changed | s["changed_since_forecast"] | have_modalities) if forecast_days is not None else changed
+                roles = [r for r, spec in config.get("experts", {}).items()
+                         if spec.get("enabled", True) and (diagnoses or relevant & set(spec["modalities"]))]
+                if not config.get("use_llm", True): roles = []
+                active = tuple(roles)
+                # Deterministic briefs: compact tool digests replace raw evidence dumps in every model context.
+                s["briefs"] = {}
+                if config.get("use_llm", True):
+                    for role in [*roles, "lead"]:
+                        s["briefs"][role], berrors = toolbox.brief(role, s["history"], patient, day, ctx)
+                        tool_errors += berrors
+                        for name, item in s["briefs"][role].items():
+                            store.add("brief_tool", patient, day, {"role": role, "tool": name, "result": item})
+                            if "error" not in item: s["briefs"][role][name] = compact(item)
+                            if "error" in item: s["tool_flags"].append(f"{role}:{name} failed")
+            else:
+                roles, active = [], ()
+                s["briefs"] = {}
             if outcome and outcome["scored_forecasts"] and config.get("reflection", True) and config.get("use_llm", True):
                 for role in ["lead", *s["reports"]]:
                     view = {**outcome, "scorecard": outcome["scorecard"] if role == "lead" else outcome["scorecard"].get(role)}
                     call(role, "reflection", s, patient, day, outcome=view, active=active)
+            if not should_forecast:
+                continue
             # Independent reports see no current peers; each may run its own bounded check loop.
             updates = {role: expert_turn(role, "independent", s, patient, day, ctx, None, [], active) for role in roles}
             s["reports"].update(updates)
@@ -342,6 +355,7 @@ def replay(events, config, output):
                         "evidence_ids": [e.evidence_id for e in s["history"]], "model_status": predictor_status}
             store.add("forecast", patient, day, forecast)
             s["pending"].append(forecast)
+            s["changed_since_forecast"].clear()
             total_forecasts += 1
         for patient, s in states.items():
             for forecast in s["pending"]: store.add("unverified", patient, forecast["issued_at"], {"forecast_id": forecast["id"]})

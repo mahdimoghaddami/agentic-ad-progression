@@ -97,6 +97,21 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(forecasts)
         self.assertTrue(all(f["predicted"] in ("CN", "MCI", "AD") for f in forecasts))
         self.assertEqual(forecasts[0]["model_status"], "AGENTIC_LLM_NEXT_DX")
+    def test_forecast_days_reveals_all_events_and_reflects_on_diagnosis(self):
+        cfg = copy.deepcopy(self.config)
+        cfg["forecast_days"] = {"synthetic-001": ["2020-03-01"]}
+        rows = self.run_case(config=cfg)
+        reveals = [r["payload"]["evidence_id"] for r in rows if r["kind"] == "reveal"]
+        self.assertEqual(set(reveals), {"dx0", "dti0", "mmse0", "dx1"})
+        forecasts = [r for r in rows if r["kind"] == "forecast"]
+        self.assertEqual([f["day"] for f in forecasts], ["2020-03-01"])
+        scores = [r for r in rows if r["kind"] == "score"]
+        self.assertEqual(len(scores), 1)
+        self.assertEqual(scores[0]["day"], "2021-01-01")
+        reflections = [r for r in rows if r["kind"] == "message" and r["payload"]["stage"] == "reflection"]
+        self.assertTrue(reflections)
+        msgs = [r["payload"]["from"] for r in rows if r["kind"] == "message" and r["day"] == "2020-03-01"]
+        self.assertIn("imaging_technologist", msgs)
     def test_availability_cannot_precede_observation(self):
         with self.assertRaises(ValueError):
             Event("p", "e", "2020-02-01", "2020-01-01", "dti", "derived_dti", {}, "synthetic")
