@@ -99,8 +99,8 @@ def build_variant_config(base_cfg, variant_spec, provider_kind, base_url, norms_
     return cfg
 
 
-def load_real_cases(baseline_run):
-    subjects = read_json(baseline_run / "agent_test_subjects.json")["subjects"]
+def load_real_cases(baseline_run, all_test=False):
+    subjects = read_json(baseline_run / "split.json")["test"] if all_test else read_json(baseline_run / "agent_test_subjects.json")["subjects"]
     subject_set = set(subjects)
     all_episodes = [Episode(**ep) for ep in read_json(baseline_run / "episode_schedule.json") if ep["patient"] in subject_set]
     eps_by_p = defaultdict(list)
@@ -257,6 +257,7 @@ def main():
     parser.add_argument("--base-url", default="http://127.0.0.1:11436")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--variant", choices=tuple(VARIANTS), help="Run only one variant")
+    parser.add_argument("--all-test-subjects", action="store_true", help="Replay all 55 held-out test subjects from split.json instead of the 10-subject subset")
     parser.add_argument("--smoke", action="store_true", help="Run only first subject on multi_agent_qwen3_8b")
     args = parser.parse_args()
 
@@ -268,7 +269,7 @@ def main():
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     base_cfg = read_json(Path(__file__).resolve().parents[1] / "configs/full_multimodal.json")
-    cases, _ = load_real_cases(args.baseline_run)
+    cases, _ = load_real_cases(args.baseline_run, all_test=args.all_test_subjects)
 
     selected_variants = [args.variant] if args.variant else list(VARIANTS)
     if args.smoke:
@@ -324,7 +325,7 @@ def main():
                 combined[vname] = read_json(sfile)
         if combined:
             save_json(out / "agent_metrics.json", {
-                "data": "real-adni-10-subject-stratified",
+                "data": "real-adni-all-test-subjects" if args.all_test_subjects else "real-adni-10-subject-stratified",
                 "provider": args.provider,
                 "variants": combined,
             })

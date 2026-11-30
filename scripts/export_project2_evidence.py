@@ -57,11 +57,17 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     subset_info = read_json(args.baseline / "agent_test_subjects.json")
-    aliases = build_alias_map(subset_info["subjects"])
+    agent_raw = read_json(args.agents / "agent_metrics.json")
+    all_subjects = set(subset_info["subjects"])
+    split_file = args.baseline / "split.json"
+    if split_file.is_file():
+        all_subjects.update(read_json(split_file).get("test", []))
+    for vdata in agent_raw.get("variants", {}).values():
+        all_subjects.update(row["patient"] for row in vdata.get("subjects", []))
+    aliases = build_alias_map(all_subjects)
 
     baseline_raw = read_json(args.baseline / "transformer_metrics.json")
     baseline_export = scrub(baseline_raw, aliases)
-    agent_raw = read_json(args.agents / "agent_metrics.json")
     agent_export = scrub(agent_raw, aliases)
     manifest_raw = read_json(args.agents / "experiment.json")
     manifest_export = scrub(manifest_raw, aliases)
