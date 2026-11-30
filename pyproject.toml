@@ -4,11 +4,14 @@ version = "0.3.0"
 description = "Auditable longitudinal agent workflow for multimodal Alzheimer's disease research"
 readme = "README.md"
 authors = [
-    { name = "Mahdi Moghaddami", email = "mahdiman10@gmail.com" },
+    { name = "Mahdi Moghaddami", email = "moghaddami@oakland.edu" },
     { name = "Brett Piggott" },
 ]
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "numpy>=2.2.6",
+    "torch>=2.14.1",
+]
 
 [project.optional-dependencies]
 imaging = ["numpy>=1.26"]
@@ -24,4 +27,27 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["agentic_ad", "agentic_ad.*", "agentic_ad_progression", "agentic_ad_progression.*"]
+include = [
+    "agentic_ad",
+    "agentic_ad.*",
+    "agentic_ad_progression",
+    "agentic_ad_progression.*",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu132", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+torchvision = [
+    { index = "pytorch-cu132", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.3.0",
+]

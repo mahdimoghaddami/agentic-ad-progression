@@ -29,3 +29,6 @@ htmlcov/
 !.env.example
 .idea/
 .vscode/
+
+docs/weekly_presentation/
+docs/project2_description.md
