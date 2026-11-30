@@ -12,6 +12,25 @@ FINDINGS = {
 REVIEW_DAY = "2020-06-01"
 
 
+def dti_measurements(fa, tract_available):
+    values = {f"roi.{region:03d}.{scalar}": value
+              for region in range(1, 117)
+              for scalar, value in (("FA", fa), ("MD", .0008), ("RD", .0006), ("AxD", .0012))}
+    values["qc.tract_available"] = int(tract_available)
+    if tract_available:
+        values.update({"tract.global_efficiency": .37, "tract.density": .24})
+    return values
+
+
+def structural_measurements(thickness, hippocampus):
+    return {
+        "global.eTIV": 1500000, "global.lh_MeanThickness": thickness, "global.rh_MeanThickness": thickness,
+        "global.Left-Hippocampus_Volume_mm3": hippocampus, "global.Right-Hippocampus_Volume_mm3": hippocampus,
+        "global.Left-Lateral-Ventricle_Volume_mm3": 17000, "global.Right-Lateral-Ventricle_Volume_mm3": 17000,
+        "global.euler_number": -40,
+    }
+
+
 def synthetic_cases():
     """Return 16 fixed trajectories; expected values are never given to agents."""
     cases = []
@@ -33,18 +52,21 @@ def synthetic_cases():
             add(date0, "DXSUM:baseline", "clinical", {"diagnosis": "CN"}, "diagnosis")
             add(date0, "MMSE:baseline", "clinical", {"MMSE.MMSCORE": baseline})
             add(date0, "FAQ:baseline", "clinical", {"FAQ.FAQTOTAL": faq_baseline})
-            add(date0, "DTI:baseline", "dti", {"roi.001.FA": .43, "qc.tract_available": 1}, "derived_dti")
-            add(date0, "sMRI:baseline", "smri", {"global.eTIV": 1500000, "global.lh_MeanThickness": 2.5}, "derived_smri")
-            add(date0, "FC:baseline", "fc", {"global.pearson_mean_abs": .3, "qc.mean_fd": .12, "qc.valid_roi_fraction": .99}, "derived_fc")
+            add(date0, "DTI:baseline", "dti", dti_measurements(.43, True), "derived_dti")
+            add(date0, "sMRI:baseline", "smri", structural_measurements(2.5, 3500), "derived_smri")
+            add(date0, "FC:baseline", "fc", {"pearson_fc.mean_absolute": .3, "qc.mean_fd": .12,
+                                             "qc.total_regions": 214, "qc.valid_regions": 214,
+                                             "qc.pct_fd_gt_0_5mm": 4}, "derived_fc")
 
             missing_mmse = group == "quality" and number % 2 == 0
             if not missing_mmse:
                 add(date1, "MMSE:followup", "clinical", {"MMSE.MMSCORE": latest})
             add(date1, "FAQ:followup", "clinical", {"FAQ.FAQTOTAL": faq})
-            dti = {"roi.001.FA": .39 if group == "decline" else .43, "qc.tract_available": int(group != "quality")}
+            dti = dti_measurements(.39 if group == "decline" else .43, group != "quality")
             add(date1, "DTI:followup", "dti", dti, "derived_dti")
             thickness = {"stable": 2.5, "decline": 2.36, "quality": 2.5, "discordant": 2.62}[group]
-            add(date1, "sMRI:followup", "smri", {"global.eTIV": 1500000, "global.lh_MeanThickness": thickness}, "derived_smri")
+            hippocampus = {"stable": 3500, "decline": 3330, "quality": 3500, "discordant": 3600}[group]
+            add(date1, "sMRI:followup", "smri", structural_measurements(thickness, hippocampus), "derived_smri")
             add(date2, "DXSUM:outcome", "clinical", {"diagnosis": "MCI" if group == "decline" else "CN"}, "diagnosis")
             truth = {
                 "mmse_latest": {"value": baseline if missing_mmse else latest,
