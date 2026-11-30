@@ -1,0 +1,24 @@
+{
+  "baseline_run": "runs\\project2_transformer",
+  "case_hashes": {
+    "subject_01": "8bc7d10fc7c606a55e4e82d35e9140ace99a084a93e4b21afced632cefa126c6",
+    "subject_02": "e0cd1cd481a0d138b2da4ca791c81bcabc198f04645f7fb1a1402ba227cfa2e6",
+    "subject_03": "39fe87ee0e636ee084f896a73867e0cec414229df633d498ce66d9ab45d2f00e",
+    "subject_04": "253423a991934c98db92554e54300505187f8561072faf0c1f8adc5acf180d88",
+    "subject_05": "2ba68d32236c819561584b3267c9c380c42524f60ca14d84cfa5053370a48b07",
+    "subject_06": "768dbb6a77c4babe7342b376d568203082adcc9411c59b0273ebbc5faac7706e",
+    "subject_07": "56d3712737c0c050bfd55ef5956367d1e875f2e36e5750e3ed399c8d9a183e49",
+    "subject_08": "b3334a0a10867f7edc2cb332da660dcaa1d87e3bc5d246e851241fc5b2325958",
+    "subject_09": "335fc718a6be7d32be96d0ac21511b57bfddbb36b1c66bcf6894c0019977e5e3",
+    "subject_10": "e2b84cd394619f5bb5cf7e88c036c7bbb6c3cc1b75fa1a4aaf1e3f952735114b"
+  },
+  "package_sha256": "b54643109acf38942c8ea2e63a9b6a1cfe5f949ab7647b0f16e586b843d6f6ef",
+  "provider": {
+    "models": {
+      "gemma3:12b": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3"
+    },
+    "provider": "ollama",
+    "version": "0.40.19"
+  },
+  "runner_sha256": "7bdb6123863413bc58abe6e65dd0395e28f84bd29babbf2f174b1ba9af8b7a2c"
+}

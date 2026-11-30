@@ -1,0 +1,436 @@
+{
+  "agent_subset": {
+    "episode_sha256": "fccb14bb468307be8dc4570f39a39415de88026b16b020e618850f0af3e2cb55",
+    "episodes": 33,
+    "progression_episodes": 6,
+    "subjects": 10,
+    "targets": {
+      "AD": 9,
+      "CN": 7,
+      "MCI": 17
+    },
+    "total_date_batches": 99
+  },
+  "cohort": {
+    "all_eligible_episodes": {
+      "episode_sha256": "6aeb519d17e72fbe91613a26beb767b13e4913f9b56b99a47245df038efead84",
+      "episodes": 1243,
+      "progression_episodes": 92,
+      "subjects": 278,
+      "targets": {
+        "AD": 184,
+        "CN": 504,
+        "MCI": 555
+      }
+    },
+    "clinical_assessment_and_all_imaging": 300,
+    "clinical_row_audit": {
+      "empty_features.ADAS": 46,
+      "empty_features.CDR": 31,
+      "empty_features.FAQ": 45,
+      "empty_features.GDSCALE": 35,
+      "empty_features.MMSE": 28,
+      "empty_features.MOCA": 814,
+      "empty_features.NEUROBAT": 31,
+      "empty_features.PTDEMOG": 13,
+      "included.ADAS": 2178,
+      "included.CDR": 2290,
+      "included.DXSUM": 2523,
+      "included.FAQ": 2282,
+      "included.GDSCALE": 2257,
+      "included.MMSE": 2197,
+      "included.MOCA": 1286,
+      "included.NEUROBAT": 2485,
+      "included.PTDEMOG": 511,
+      "missing_date.DXSUM": 16,
+      "qc_excluded.NEUROBAT": 1,
+      "unconfirmed_ad_rows": 24
+    },
+    "date_policy": "Assessment and acquisition date proxies; the entire target day is withheld.",
+    "eligibility": "Prior recorded diagnosis and one earlier observation from each modality; no recency window.",
+    "eligible_subjects": 278,
+    "excluded_any_unconfirmed_ad": 14,
+    "excluded_no_eligible_episode_after_diagnosis_screen": 0,
+    "excluded_same_day_diagnoses": 8,
+    "excluded_union": 22,
+    "imaging_overlap": 300,
+    "included_events_by_modality": {
+      "clinical": 16461,
+      "dti": 1121,
+      "fc": 1004,
+      "smri": 1004
+    },
+    "source_sha256": {
+      "ADAS_07Nov2026.csv": "dc412bad825ca10cf64ae43a737f9d839d3b0b17fbc74bd0a4eb7c3a881543b8",
+      "CDR_07Nov2026.csv": "cd1f89831713167d3be3a19ee40d25af0b7c09d7fc966a085955b5d65288ed0c",
+      "DXSUM_07Nov2026.csv": "d108d813e7d6f4902a262ae9ede0f5e6b6d4391f8929f2b43021a668dee6cebd",
+      "FAQ_07Nov2026.csv": "51f58eab45f823471ecf77831b7571ee66630d380d6d5ecfbf001ba4d6eabcfb",
+      "GDSCALE_07Nov2026.csv": "b254425670ad48ab9f351dc8c5aabfdb050352aa6e320d6fa8ce733e52b55221",
+      "MMSE_07Nov2026.csv": "d30842da5854686d2ae31a96273d1aa92eb3a0e9af60fb0630a3d837d5ffc22b",
+      "MOCA_07Nov2026.csv": "ac778b41316d0616aacd39b6152553e73ee0a0dcca07f4391a498799aecdbb4f",
+      "NEUROBAT_07Nov2026.csv": "15387ce0e8dc655f6a42a57a978db48e3a2d96c9acaf8e962b0c0934f9fe324e",
+      "PTDEMOG_07Nov2026.csv": "a93f879603bc6049314abc5908642b4d71d390e28b4910ce8b4d857f5147f895",
+      "dti_all_events.jsonl": "313b8dcb4f0b16857c0ecdc01d1ac6e3e081f7c51a5cc031f938d963dbed7230",
+      "fc_schaefer_events.jsonl": "ce4ef670b1342fda8c5cf5f33e9350dacb096c972e554cb9d6b53007fdb72a9d",
+      "smri_events.jsonl": "8cb7d083e3d6be1c570356656ea2c12071a931a3a88286d209a5932e91580d65"
+    },
+    "split": {
+      "test": {
+        "episode_sha256": "4e7d1689c6458d8401793747e5530d9f06953a09864c19862588b7b11dff01e2",
+        "episodes": 258,
+        "progression_episodes": 17,
+        "subjects": 55,
+        "targets": {
+          "AD": 32,
+          "CN": 96,
+          "MCI": 130
+        }
+      },
+      "train": {
+        "episode_sha256": "f653daffbf62b32ad815ea95adc323c15a601a4092f11675d1f6fcc9dc97d862",
+        "episodes": 742,
+        "progression_episodes": 57,
+        "subjects": 167,
+        "targets": {
+          "AD": 118,
+          "CN": 283,
+          "MCI": 341
+        }
+      },
+      "validation": {
+        "episode_sha256": "c703a968cdeeb8597664f31361861e08044a42c7c0edead2e5ea47ff838a4c8a",
+        "episodes": 243,
+        "progression_episodes": 18,
+        "subjects": 56,
+        "targets": {
+          "AD": 34,
+          "CN": 125,
+          "MCI": 84
+        }
+      }
+    },
+    "split_seed": 77,
+    "subjects_by_imaging_modality": {
+      "dti": 300,
+      "fc": 1321,
+      "smri": 1321
+    }
+  },
+  "last_diagnosis": {
+    "agent_subset": {
+      "accuracy": 0.7575757575757576,
+      "balanced_accuracy": 0.752256458138811,
+      "confusion_matrix": [
+        [
+          5,
+          2,
+          0
+        ],
+        [
+          4,
+          13,
+          0
+        ],
+        [
+          0,
+          2,
+          7
+        ]
+      ],
+      "confusion_matrix_order": [
+        "CN",
+        "MCI",
+        "AD"
+      ],
+      "macro_f1": 0.7549019607843137,
+      "n": 33,
+      "progression": {
+        "episodes": 26,
+        "f1": 0.0,
+        "positives": 6,
+        "recall": 0.0
+      },
+      "recall": {
+        "AD": 0.7777777777777778,
+        "CN": 0.7142857142857143,
+        "MCI": 0.7647058823529411
+      },
+      "subjects": 10
+    },
+    "full_test": {
+      "accuracy": 0.8992248062015504,
+      "balanced_accuracy": 0.872008547008547,
+      "confusion_matrix": [
+        [
+          89,
+          7,
+          0
+        ],
+        [
+          10,
+          118,
+          2
+        ],
+        [
+          0,
+          7,
+          25
+        ]
+      ],
+      "confusion_matrix_order": [
+        "CN",
+        "MCI",
+        "AD"
+      ],
+      "macro_f1": 0.8870138329059275,
+      "n": 258,
+      "progression": {
+        "episodes": 231,
+        "f1": 0.0,
+        "positives": 17,
+        "recall": 0.0
+      },
+      "recall": {
+        "AD": 0.78125,
+        "CN": 0.9270833333333334,
+        "MCI": 0.9076923076923077
+      },
+      "subjects": 55
+    }
+  },
+  "norms": {
+    "features": {
+      "clinical": 13,
+      "dti": 760,
+      "fc": 1028,
+      "smri": 2527
+    },
+    "hash": "047c785157945ee70c41c18cc235dd63b71718472c2fd326d6671e608f4cea02",
+    "subjects": 167
+  },
+  "transformer_clinical": {
+    "agent_subset": {
+      "accuracy": 0.7575757575757576,
+      "balanced_accuracy": 0.7173980703392467,
+      "brier": 0.41469133042404915,
+      "confusion_matrix": [
+        [
+          5,
+          2,
+          0
+        ],
+        [
+          2,
+          15,
+          0
+        ],
+        [
+          0,
+          4,
+          5
+        ]
+      ],
+      "confusion_matrix_order": [
+        "CN",
+        "MCI",
+        "AD"
+      ],
+      "log_loss": 0.8080735145674435,
+      "macro_f1": 0.7393483709273183,
+      "n": 33,
+      "progression": {
+        "average_precision": 0.7444444444444444,
+        "episodes": 26,
+        "f1": 0.5,
+        "positives": 6,
+        "recall": 0.3333333333333333,
+        "roc_auc": 0.8250000000000001
+      },
+      "recall": {
+        "AD": 0.5555555555555556,
+        "CN": 0.7142857142857143,
+        "MCI": 0.8823529411764706
+      },
+      "subjects": 10
+    },
+    "elapsed_seconds": 17.114,
+    "full_test": {
+      "accuracy": 0.8449612403100775,
+      "balanced_accuracy": 0.792895299145299,
+      "brier": 0.22804502670078225,
+      "confusion_matrix": [
+        [
+          76,
+          20,
+          0
+        ],
+        [
+          6,
+          121,
+          3
+        ],
+        [
+          0,
+          11,
+          21
+        ]
+      ],
+      "confusion_matrix_order": [
+        "CN",
+        "MCI",
+        "AD"
+      ],
+      "log_loss": 0.3895235693891518,
+      "macro_f1": 0.8206962042128191,
+      "n": 258,
+      "progression": {
+        "average_precision": 0.3067906255415134,
+        "episodes": 231,
+        "f1": 0.2702702702702703,
+        "positives": 17,
+        "recall": 0.29411764705882354,
+        "roc_auc": 0.8163826278174822
+      },
+      "recall": {
+        "AD": 0.65625,
+        "CN": 0.7916666666666666,
+        "MCI": 0.9307692307692308
+      },
+      "subjects": 55
+    },
+    "modalities": [
+      "clinical"
+    ],
+    "model": {
+      "best_epoch": 6,
+      "best_val_log_loss_uncalibrated": 0.2731553912162781,
+      "counts": {
+        "test": 258,
+        "train": 742,
+        "validation": 243
+      },
+      "device": "cuda",
+      "n_numeric_features": 13,
+      "step_dim": 33,
+      "temperature": 1.2311444133449163
+    }
+  },
+  "transformer_multimodal": {
+    "agent_subset": {
+      "accuracy": 0.6363636363636364,
+      "balanced_accuracy": 0.6389666977902272,
+      "brier": 0.5618356941682634,
+      "confusion_matrix": [
+        [
+          5,
+          2,
+          0
+        ],
+        [
+          6,
+          11,
+          0
+        ],
+        [
+          0,
+          4,
+          5
+        ]
+      ],
+      "confusion_matrix_order": [
+        "CN",
+        "MCI",
+        "AD"
+      ],
+      "log_loss": 0.9474804571073296,
+      "macro_f1": 0.6389666977902273,
+      "n": 33,
+      "progression": {
+        "average_precision": 0.8023809523809523,
+        "episodes": 26,
+        "f1": 0.2857142857142857,
+        "positives": 6,
+        "recall": 0.16666666666666666,
+        "roc_auc": 0.8583333333333334
+      },
+      "recall": {
+        "AD": 0.5555555555555556,
+        "CN": 0.7142857142857143,
+        "MCI": 0.6470588235294118
+      },
+      "subjects": 10
+    },
+    "elapsed_seconds": 22.638,
+    "full_test": {
+      "accuracy": 0.7713178294573644,
+      "balanced_accuracy": 0.7616987179487179,
+      "brier": 0.31876809971913334,
+      "confusion_matrix": [
+        [
+          78,
+          18,
+          0
+        ],
+        [
+          21,
+          98,
+          11
+        ],
+        [
+          0,
+          9,
+          23
+        ]
+      ],
+      "confusion_matrix_order": [
+        "CN",
+        "MCI",
+        "AD"
+      ],
+      "log_loss": 0.5181221289927628,
+      "macro_f1": 0.7551990493166963,
+      "n": 258,
+      "progression": {
+        "average_precision": 0.28217812742094095,
+        "episodes": 231,
+        "f1": 0.2553191489361702,
+        "positives": 17,
+        "recall": 0.35294117647058826,
+        "roc_auc": 0.7476635514018692
+      },
+      "recall": {
+        "AD": 0.71875,
+        "CN": 0.8125,
+        "MCI": 0.7538461538461538
+      },
+      "subjects": 55
+    },
+    "modalities": [
+      "clinical",
+      "dti",
+      "fc",
+      "smri"
+    ],
+    "model": {
+      "best_epoch": 3,
+      "best_val_log_loss_uncalibrated": 0.37838342785835266,
+      "counts": {
+        "test": 258,
+        "train": 742,
+        "validation": 243
+      },
+      "device": "cuda",
+      "n_numeric_features": 94,
+      "step_dim": 204,
+      "temperature": 1.2745606273192622
+    }
+  },
+  "versions": {
+    "cuda_available": true,
+    "device_name": "NVIDIA GeForce RTX 4070 Ti",
+    "numpy": "2.5.5",
+    "python": "3.13.15",
+    "scikit_learn": "1.7.2",
+    "torch": "2.15.0+cu132"
+  }
+}
