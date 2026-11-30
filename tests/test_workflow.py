@@ -112,6 +112,20 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(reflections)
         msgs = [r["payload"]["from"] for r in rows if r["kind"] == "message" and r["day"] == "2020-03-01"]
         self.assertIn("imaging_technologist", msgs)
+    def test_forecast_days_runs_forecast_only_update_when_modality_disabled(self):
+        cfg = copy.deepcopy(self.config)
+        cfg["branches"]["dti"]["enabled"] = False
+        cfg["experts"] = {k: v for k, v in cfg["experts"].items() if "dti" not in v.get("modalities", [])}
+        # 2020-03-01 only has a dti event in demo_events(); the engine must still execute a forecast-only update on 2020-03-01.
+        cfg["forecast_days"] = {"synthetic-001": ["2020-03-01"]}
+        rows = self.run_case(config=cfg)
+        self.assertFalse(any(r["kind"] == "reveal" and r["payload"]["modality"] == "dti" for r in rows))
+        forecasts = [r for r in rows if r["kind"] == "forecast"]
+        self.assertEqual([f["day"] for f in forecasts], ["2020-03-01"])
+        scores = [r for r in rows if r["kind"] == "score"]
+        self.assertEqual(len(scores), 1)
+        self.assertEqual(scores[0]["payload"]["issued_at"], "2020-03-01")
+
     def test_availability_cannot_precede_observation(self):
         with self.assertRaises(ValueError):
             Event("p", "e", "2020-02-01", "2020-01-01", "dti", "derived_dti", {}, "synthetic")

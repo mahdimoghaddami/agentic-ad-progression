@@ -65,7 +65,7 @@ def make_performance_figure(baseline, agents, out_path):
     prog = [m[1]["progression"]["recall"] for m in methods]
 
     fig, (ax1, ax2, ax3) = plt.subplots(
-        1, 3, figsize=(12.2, 3.8), gridspec_kw={"width_ratios": [1.55, 0.85, 0.85]}
+        1, 3, figsize=(12.2, 3.35), gridspec_kw={"width_ratios": [1.55, 0.85, 0.85]}
     )
 
     x = np.arange(len(labels))
@@ -158,7 +158,7 @@ def make_confusion_matrices_figure(baseline, agents, out_path):
     classes = ["CN", "MCI", "AD"]
     cmap = LinearSegmentedColormap.from_list("teal_map", ["#f4f8fb", "#7bb4c9", "#1b4965"])
 
-    fig, axes = plt.subplots(1, 4, figsize=(11.6, 2.95), sharey=True)
+    fig, axes = plt.subplots(1, 4, figsize=(11.6, 2.58), sharey=True)
     for idx, (ax, (title, cm)) in enumerate(zip(axes, items)):
         row_sums = cm.sum(axis=1, keepdims=True)
         norm = np.divide(cm, row_sums, out=np.zeros_like(cm, dtype=float), where=row_sums > 0)
@@ -197,7 +197,7 @@ def make_confusion_matrices_figure(baseline, agents, out_path):
 
 def make_efficiency_and_subjects_figure(baseline, agents, out_path):
     fig, (ax1, ax2) = plt.subplots(
-        1, 2, figsize=(11.8, 3.85), gridspec_kw={"width_ratios": [1.0, 1.38]}
+        1, 2, figsize=(11.8, 3.35), gridspec_kw={"width_ratios": [1.0, 1.38]}
     )
 
     # Panel A: Agentic Balanced Accuracy vs Summed Per-Subject Replay Runtime (bubble ~ total tokens)

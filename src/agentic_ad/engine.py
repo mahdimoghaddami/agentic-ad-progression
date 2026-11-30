@@ -75,6 +75,17 @@ def replay(events, config, output):
     forecast_days = config.get("forecast_days")
     if forecast_days is not None:
         forecast_days = {p: set(days) for p, days in forecast_days.items()}
+        existing = {(p, d) for p, d, _ in schedule}
+        active_patients = {p for p, _, _ in schedule}
+        added = [
+            (p, d, [])
+            for p, days in forecast_days.items()
+            if p in active_patients
+            for d in days
+            if (p, d) not in existing
+        ]
+        if added:
+            schedule = sorted(schedule + added, key=lambda item: (item[0], item[1]))
     predictor_hash = predictor.fingerprint if predictor is not None else "none"
     predictor_status = predictor.status if predictor is not None else "AGENTIC_LLM_NEXT_DX"
     store = Store(output)

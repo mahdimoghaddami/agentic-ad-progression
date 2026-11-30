@@ -128,12 +128,17 @@ def subject_config_for_case(base_config, case):
     return cfg
 
 
-def run_subject(case, config, directory):
+def run_subject(case, config, directory, require_exact_cutoff=True):
     directory.mkdir(parents=True, exist_ok=True)
     saved = directory / "result.json"
     if saved.exists():
         try:
-            return read_json(saved)
+            cached = read_json(saved)
+            if require_exact_cutoff and any(ep["issued_at"] != ep["forecast_day"] for ep in cached["episodes"]):
+                raise AssertionError(
+                    f"Cached result in {saved} has issued_at != forecast_day; rerun in a fresh --out directory"
+                )
+            return cached
         except json.JSONDecodeError:
             saved.rename(directory / f"interrupted_result_{time.time_ns()}.json")
 
@@ -176,6 +181,10 @@ def run_subject(case, config, directory):
             raise AssertionError(f"Truth mismatch on {ep.patient} {ep.outcome_day}: {sc['truth']} != {ep.outcome}")
         if sc["issued_at"] > ep.forecast_day or sc["issued_at"] >= ep.outcome_day:
             raise AssertionError(f"Invalid causal issued_at {sc['issued_at']} for {ep.patient} ({ep.forecast_day} -> {ep.outcome_day})")
+        if require_exact_cutoff and sc["issued_at"] != ep.forecast_day:
+            raise AssertionError(
+                f"Expected exact matched cutoff issued_at == {ep.forecast_day} for {ep.patient}, got {sc['issued_at']}"
+            )
         episode_results.append({
             "patient": ep.patient,
             "forecast_day": ep.forecast_day,
@@ -250,6 +259,7 @@ def main():
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--variant", choices=tuple(VARIANTS), help="Run only one variant")
     parser.add_argument("--all-test-subjects", action="store_true", help="Replay all 55 held-out test subjects from split.json instead of the 10-subject subset")
+    parser.add_argument("--allow-earlier-cutoffs", action="store_true", help="Allow reusing or scoring episodes where issued_at precedes forecast_day")
     parser.add_argument("--smoke", action="store_true", help="Run only first subject on multi_agent_qwen3_8b")
     args = parser.parse_args()
 
@@ -288,7 +298,16 @@ def main():
         save_json(vdir / "config.json", cfg)
         rows = []
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            jobs = [pool.submit(run_subject, case, subject_config_for_case(cfg, case), vdir / case["patient"]) for case in cases]
+            jobs = [
+                pool.submit(
+                    run_subject,
+                    case,
+                    subject_config_for_case(cfg, case),
+                    vdir / case["patient"],
+                    not args.allow_earlier_cutoffs,
+                )
+                for case in cases
+            ]
             for idx, job in enumerate(jobs, 1):
                 res = job.result()
                 rows.append(res)
