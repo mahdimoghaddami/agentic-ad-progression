@@ -113,7 +113,21 @@ class SklearnPredictor:
 
 def train(events, branches, split, output, c=1.0):
     """One last earlier-day snapshot per next-DX episode; grouped subject holdout."""
-    from collections import defaultdict
+    from .engine import batches
+    rows = []
+    histories, pending = {}, {}
+    for patient, day, batch in batches(events):
+        history = histories.setdefault(patient, [])
+        diagnoses = [e for e in batch if e.kind == "diagnosis"]
+        if diagnoses and patient in pending:
+            rows.append((patient, pending[patient], diagnoses[0].values["diagnosis"]))
+        history.extend(batch)
+        pending[patient] = features(history, day, branches)
+    return fit_snapshots(rows, branches, split, output, c)
+
+
+def fit_snapshots(snapshots, branches, split, output, c=1.0):
+    """Fit and calibrate on caller-supplied earlier-day snapshots, grouped by subject."""
     import joblib
     import numpy as np
     from sklearn.feature_extraction import DictVectorizer
@@ -121,27 +135,26 @@ def train(events, branches, split, output, c=1.0):
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import make_pipeline
     from sklearn.metrics import log_loss
-    from .engine import batches
-    rows = defaultdict(list)
-    groups = [set(split[k]) for k in ("train", "validation", "test")]
+
+    rows = {name: [] for name in ("train", "validation", "test")}
+    groups = [set(split[name]) for name in rows]
     if any(groups[i] & groups[j] for i in range(3) for j in range(i)):
         raise ValueError("Subject split overlap")
     if any(not group for group in groups): raise ValueError("Need nonempty train/validation/test subjects")
-    owner = {p: k for k in split for p in split[k]}
-    histories, pending = {}, {}
-    for patient, day, batch in batches(events):
-        history = histories.setdefault(patient, [])
-        diagnoses = [e for e in batch if e.kind == "diagnosis"]
-        if diagnoses and patient in pending and patient in owner:
-            rows[owner[patient]].append((pending[patient], CLASSES.index(diagnoses[0].values["diagnosis"])))
-        history.extend(batch)
-        pending[patient] = features(history, day, branches)
+    owner = {patient: name for name in rows for patient in split[name]}
+    for patient, values, diagnosis in snapshots:
+        if patient in owner:
+            rows[owner[patient]].append((values, CLASSES.index(diagnosis)))
     for k in ("train", "validation"):
         if {y for _, y in rows[k]} != {0, 1, 2}:
             raise ValueError(f"{k} needs examples of all three target classes")
     pipeline = make_pipeline(DictVectorizer(sparse=True), StandardScaler(with_mean=False),
-                             LogisticRegression(max_iter=1000, random_state=77, C=c))
+                             LogisticRegression(max_iter=5000, random_state=77, C=c))
     pipeline.fit([x for x, _ in rows["train"]], [y for _, y in rows["train"]])
+    model = pipeline.named_steps["logisticregression"]
+    fit_iterations = int(max(model.n_iter_))
+    if fit_iterations >= model.max_iter:
+        raise RuntimeError("Logistic regression reached its iteration cap before convergence")
     raw = pipeline.predict_proba([x for x, _ in rows["validation"]])
     y = [y for _, y in rows["validation"]]
     def loss(t):
@@ -150,7 +163,7 @@ def train(events, branches, split, output, c=1.0):
         return log_loss(y, p, labels=[0, 1, 2])
     temperature = min(np.geomspace(.25, 4, 81), key=loss)
     artifact = {"pipeline": pipeline, "temperature": float(temperature), "classes": CLASSES,
-                "split": split, "counts": {k: len(v) for k, v in rows.items()},
+                "split": split, "counts": {k: len(v) for k, v in rows.items()}, "fit_iterations": fit_iterations,
                 "feature_policy": "latest+past_change+age; no future target interval", "C": c, "branch_contract": [{"class": type(b).__module__ + ":" + type(b).__name__, "modality": b.modality, "labels": getattr(b, "labels", None), "atlas_labels_verified": getattr(b, "atlas_labels_verified", None)} for b in branches]}
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     if Path(output).exists(): raise FileExistsError(output)

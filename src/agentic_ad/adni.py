@@ -36,9 +36,17 @@ def iso(value):
     raise ValueError(f"Unrecognized date {value!r}")
 
 def import_clinical(root, output, subjects=None, availability="assessment", tables=None):
+    events, report, _ = collect_clinical(root, subjects, availability, tables)
+    write_events(events, output)
+    Path(str(output)+".audit.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report
+
+
+def collect_clinical(root, subjects=None, availability="assessment", tables=None, *, quarantine_diagnoses=False):
+    """Apply the clinical allowlist, optionally identifying subjects with ambiguous diagnoses."""
     if availability not in ("assessment", "entry"):
         raise ValueError("Availability must be assessment or entry")
-    events, counts, hashes = [], Counter(), {}
+    events, counts, hashes, quarantined = [], Counter(), {}, set()
     for table, (kind, date_column, fields) in (tables or TABLES).items():
         files = find(root, table)
         if not files:
@@ -75,6 +83,10 @@ def import_clinical(root, output, subjects=None, availability="assessment", tabl
                         continue
                     if dx == 3 and not (row.get("DXDDUE", "").strip() == "1" or
                             (row.get("PHASE") == "ADNI1" and row.get("DXAD", "").strip() == "1")):
+                        if quarantine_diagnoses:
+                            quarantined.add(patient)
+                            counts["unconfirmed_ad_rows"] += 1
+                            continue
                         raise ValueError(f"{patient} {observed}: dementia not confirmed as AD; resolve cohort/target definition before import. Source {path.name}:{row_no}")
                     values = {"diagnosis": {1: "CN", 2: "MCI", 3: "AD"}[dx]}
                 if not values:
@@ -85,13 +97,11 @@ def import_clinical(root, output, subjects=None, availability="assessment", tabl
                     f"{path.name}:row={row_no};sha256={hashes[str(path)]}",
                     "assessment-date proxy" if availability == "assessment" else "USERDATE entry-date proxy"))
                 counts[f"included.{table}"] += 1
-    # Exact duplicates are reported, never silently reconciled diagnosis disagreements.
-    write_events(events, output)
+    # The caller handles duplicate diagnosis dates before building a replay schedule.
     report = {"availability_assumption": availability, "counts": dict(counts), "source_hashes": hashes,
               "patients": len({e.patient for e in events}), "events": len(events),
               "limitations": "Entry/assessment dates are proxies, not proven real-time availability; later record corrections may remain."}
-    Path(str(output)+".audit.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    return report
+    return events, report, quarantined
 
 def write_events(events, path):
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
