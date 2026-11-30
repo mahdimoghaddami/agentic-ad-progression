@@ -145,3 +145,39 @@ def describe_episodes(episodes):
         "progression_episodes": sum(e.progresses for e in episodes),
         "episode_sha256": digest([vars(e) for e in episodes]),
     }
+
+
+def select_agent_subset(events, episodes, split, n_prog=5, n_nonprog=5, seed=77):
+    """Deterministically select a stratified multi-visit subset of held-out test subjects."""
+    test_subjects = set(split["test"])
+    by_patient = defaultdict(list)
+    for ep in episodes:
+        if ep.patient in test_subjects:
+            by_patient[ep.patient].append(ep)
+    batch_dates = defaultdict(set)
+    for e in events:
+        if e.patient in test_subjects:
+            batch_dates[e.patient].add(e.available_at)
+
+    pools = {True: [], False: []}
+    for patient, eps in by_patient.items():
+        if len(eps) < 2:
+            continue
+        max_day = max(ep.outcome_day for ep in eps)
+        n_batches = sum(1 for d in batch_dates[patient] if d <= max_day)
+        is_prog = any(ep.progresses for ep in eps)
+        tie = digest(f"{seed}:{patient}")
+        pools[is_prog].append((n_batches, len(eps), tie, patient))
+
+    selected = []
+    for is_prog, need in ((True, n_prog), (False, n_nonprog)):
+        candidates = sorted(pools[is_prog])
+        if len(candidates) < need:
+            raise ValueError(f"Need {need} multi-visit test subjects with progression={is_prog}, found {len(candidates)}")
+        selected.extend(item[3] for item in candidates[:need])
+
+    selected_eps = [ep for ep in episodes if ep.patient in set(selected)]
+    covered = {ep.outcome for ep in selected_eps}
+    if covered != set(CLASSES):
+        raise ValueError(f"Selected 10-subject subset missing target classes: {sorted(set(CLASSES) - covered)}")
+    return sorted(selected)
