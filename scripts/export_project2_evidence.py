@@ -60,13 +60,20 @@ def main():
     write_json(out / "held_out_agent_metrics.json", public_held_out(held))
     write_json(out / "synthetic_experiment.json", manifest)
     write_json(out / "synthetic_cases.json", fixtures)
-    panel = synthetic["cases"]["full_panel"]
-    selected = {"success": next((row for row in panel if is_success(row)), None),
-                "failure": next((row for row in panel if not is_success(row)), None)}
-    for label, row in selected.items():
-        if row is not None:
-            log = read_log(args.synthetic / row["case"] / "full_panel" / "replay.sqlite")
-            write_json(out / f"synthetic_{label}_log.json", {"result": row, "records": log})
+    candidates = [(variant, row) for variant in VARIANTS for row in synthetic["cases"][variant]]
+    success = next((item for item in candidates if is_success(item[1])), None)
+    failure = next((item for item in candidates if not is_success(item[1])), None)
+    selected = {"success": success, "failure": failure,
+                "provider_error": next((item for item in candidates if item[1]["errors"]["provider_errors"]), None)}
+    if success is None:
+        selected["best_partial"] = max(candidates, key=lambda item: (
+            item[1]["correct"], item[1]["review"] == item[1]["review_expected"], -sum(item[1]["errors"].values()),
+        ))
+    for label, item in selected.items():
+        if item is not None:
+            variant, row = item
+            log = read_log(args.synthetic / row["case"] / variant / "replay.sqlite")
+            write_json(out / f"synthetic_{label}_log.json", {"variant": variant, "result": row, "records": log})
 
 
 if __name__ == "__main__":
