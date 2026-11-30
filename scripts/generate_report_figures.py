@@ -205,7 +205,7 @@ def make_efficiency_and_subjects_figure(baseline, agents, out_path):
         ("Single-Agent\n(Qwen3-8B)", agents["variants"]["single_agent_qwen3_8b"]["workflow"]["elapsed_seconds"],
          agents["variants"]["single_agent_qwen3_8b"]["metrics"]["balanced_accuracy"],
          agents["variants"]["single_agent_qwen3_8b"]["workflow"]["input_tokens"] +
-         agents["variants"]["single_agent_qwen3_8b"]["workflow"]["output_tokens"], "#5fa8d3", (-24, 24)),
+          agents["variants"]["single_agent_qwen3_8b"]["workflow"]["output_tokens"], "#5fa8d3", (-16, 6)),
         ("Clin-Only\n(Qwen3-8B)", agents["variants"]["clinical_only_qwen3_8b"]["workflow"]["elapsed_seconds"],
          agents["variants"]["clinical_only_qwen3_8b"]["metrics"]["balanced_accuracy"],
          agents["variants"]["clinical_only_qwen3_8b"]["workflow"]["input_tokens"] +

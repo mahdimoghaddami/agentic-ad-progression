@@ -15,6 +15,7 @@
 \usepackage{hyperref}
 \usepackage[preprint]{icml2027}
 \usepackage[capitalize,noabbrev]{cleveref}
+\usepackage{balance}
 
 \definecolor{navy}{RGB}{27,73,101}
 \definecolor{teal}{RGB}{42,157,143}
@@ -24,13 +25,14 @@
 \definecolor{softamber}{RGB}{254,247,232}
 \definecolor{crimson}{RGB}{180,50,60}
 
-\icmltitlerunning{Auditable Multi-Agent Longitudinal Prediction of Alzheimer's Disease Progression}
+\icmltitlerunning{Auditable Multi-Agent Forecasting of Next-Visit Diagnosis}
 
 \begin{document}
+\hypersetup{pdfsubject={CSI 4900/5900 Agentic AI Project 2 Technical Report}}
 
 \twocolumn[
-  \icmltitle{Auditable Multi-Agent Longitudinal Prediction of \\
-    Alzheimer's Disease Progression on Multimodal ADNI Data}
+  \icmltitle{Auditable Multi-Agent Forecasting of Next-Visit Diagnosis \texorpdfstring{\\}{}
+    with Multimodal ADNI Data}
 
   \begin{icmlauthorlist}
     \icmlauthor{Mahdi Moghaddami}{ou}
@@ -49,33 +51,33 @@
 \printAffiliationsAndNotice{CSI 4900/5900 Agentic AI --- Project 2 Technical Report.}
 
 \begin{abstract}
-Predicting near-term Alzheimer's progression across Cognitively Normal (\texttt{CN}), Mild Cognitive Impairment (\texttt{MCI}), and Alzheimer's Disease (\texttt{AD}) requires integrating asynchronous clinical, structural MRI, diffusion tractography, and resting-state functional MRI records without leaking future visits. We present an auditable, strictly causal multi-agent workflow where four modality-grounded specialists inspect deterministic briefs normalized against training \texttt{CN} references, run bounded checks, exchange addressed peer messages, reflect on outcomes, and report to a Lead Agent that directly forecasts next diagnosis and probabilities. On real ADNI data (278 four-modality subjects, 1,243 episodes; 10 selected test subjects, 33 repeated episodes, 6 transitions), the \texttt{Qwen3-8B} panel reaches \textbf{0.788 accuracy (26/33)}, \textbf{0.772 balanced accuracy}, \textbf{0.834 mAUC}, and \textbf{0.762 log loss}, vs.\ a supervised PyTorch Longitudinal Transformer (0.636 [21/33], 0.947), single-agent Lead (0.697 [23/33], 0.917), and carry-forward (0.758 [25/33]); this reflects 25/25 stable accuracy (5/5 \texttt{CN} vs.\ 2/5 single-agent) with 1/6 progression detections (25/33 excluding one Lead fallback). Clinical-only reasoning lowers log loss to 0.588 (0.901 mAUC) with 37\% fewer calls, while \texttt{Gemma3-12B} reaches 3/6 progression recall (50.0\%) at the cost of over-predicting \texttt{MCI}.
+We evaluate a multi-agent workflow for forecasting cognitively normal (CN), mild cognitive impairment (MCI), or Alzheimer's disease (AD) at the next recorded visit. Four specialists use deterministic tools to examine dated clinical assessments, structural MRI, diffusion MRI, and resting-state functional connectivity. They exchange evidence-linked messages before a lead agent issues a diagnosis and class probabilities. We compare all systems on 33 episodes from 10 held-out participants in the Alzheimer's Disease Neuroimaging Initiative using shared forecast cutoffs. The four-modality Qwen3-8B panel correctly forecasts 26/33 diagnoses, compared with 21/33 for the four-modality Transformer, 23/33 for the single agent, and 25/33 each for the clinical-only panel and carry-forward. The four-modality Qwen3-8B panel correctly classifies all 25 stable episodes and detects one of six worsening transitions. Counting its successful fallback as a miss yields 25/33. Gemma3-12B detects three worsening transitions and predicts MCI for seven of nine AD episodes. These results show how high accuracy on stable diagnoses can coexist with low sensitivity to worsening in a retrospective pilot.
 \end{abstract}
 
 \section{Introduction}
 
-Alzheimer's disease (AD) evolves over years across heterogeneous clinical, cognitive, and neuroimaging trajectories \citep{petersen2010adni,jack2008adni}. In longitudinal cohorts such as the Alzheimer's Disease Neuroimaging Initiative (ADNI), assessments arrive asynchronously: cognitive batteries, T1-weighted structural MRI (sMRI), diffusion tensor imaging (DTI), and resting-state functional MRI (rs-fMRI) are often acquired or processed on different dates, with varying missingness and quality characteristics. Standard supervised sequence and graph predictors \citep{moghaddami2025transformer,moghaddami2026rsfmri} compress a patient's history into a fixed representation, yielding opaque probabilities without verifying cross-modal concordance or tracking evolving clinical hypotheses across visits.
+Alzheimer's disease evolves over years across heterogeneous clinical, cognitive, and neuroimaging trajectories \citep{petersen2010adni,jack2008adni}. In the Alzheimer's Disease Neuroimaging Initiative (ADNI), cognitive assessments, T1-weighted structural MRI (sMRI), diffusion tensor imaging (DTI), and resting-state functional MRI (rs-fMRI) are acquired on different dates and vary in availability and quality. Prior work has used longitudinal Transformers for next-visit diagnosis prediction and history-aware graph models of rs-fMRI for detecting worsening transitions \citep{moghaddami2025transformer,moghaddami2026rsfmri}.
 
-We address the task of \textbf{strictly causal next-diagnosis prediction}: given all clinical and neuroimaging evidence revealed for a participant up to cutoff date $t_{\text{cut}} < t_{\text{dx}}$, predict the participant's diagnosis $y \in \{\texttt{CN}, \texttt{MCI}, \texttt{AD}\}$ and class probabilities $\mathbf{p} \in \Delta^2$ at the next recorded diagnosis visit $t_{\text{dx}}$, with zero human-in-the-loop review overrides and zero synthetic evaluation labels. Intended users are computational neuroimaging and clinical-AI researchers studying how longitudinal evidence timing, modality interplay, and structured agentic deliberation affect progression forecasting.
+We study retrospective next-visit diagnosis prediction. Given the clinical and neuroimaging history available to the replay through $t_{\text{cut}} < t_{\text{dx}}$, the system predicts the recorded diagnosis $y \in \{\texttt{CN}, \texttt{MCI}, \texttt{AD}\}$ and class probabilities $\mathbf{p} \in \Delta^2$ at $t_{\text{dx}}$. Recorded ADNI diagnoses provide the reference labels, and scoring is automated. The workflow is designed for researchers studying longitudinal evidence and prediction behavior in multimodal cohorts.
 
-Rather than treating an LLM as an unconstrained prompt-and-response classifier or injecting synthetic test fixtures, our system enforces a disciplined separation between deterministic numerical tooling and bounded agentic reasoning. Our main contributions are:
+We examine whether a panel that can revisit measurements and exchange evidence-linked messages improves next-diagnosis prediction on the same episodes used by a single agent and numerical baselines. The study has three contributions.
 \begin{enumerate}
-  \item \textbf{Causal multimodal ADNI workflow with subcortical integration:} We ingest nine allowlisted ADNI clinical tables, DTI regional/tractography summaries, Schaefer rs-fMRI connectivity/motion QC, and FreeSurfer cortical plus newly integrated 14-structure subcortical volumes (including bilateral hippocampus and amygdala) under strict anti-leakage and participant-disjoint reference-norm guards.
-  \item \textbf{Pure-agentic direct forecasting panel:} Four role-specialized agents operate over deterministic read-only evidence tools, run bounded tool checks, deliberate via snapshot-synchronous addressed peer messages, perform Lead-level bounded replanning \citep{yao2023react}, and maintain patient-local memory with diagnosis-triggered outcome reflection \citep{shinn2023reflexion} and executable stance scorecards in a hash-chained SQLite log.
-  \item \textbf{Matched Transformer baseline and three real-ADNI ablations:} We compare the multi-agent panel against a GPU-trained PyTorch Longitudinal Transformer \citep{vaswani2017attention,moghaddami2025transformer} and isolate the contributions of (i) multi-agent specialization vs.\ a single-agent Lead with identical tools, (ii) four-modality vs.\ clinical-only reasoning, and (iii) local LLM backbones (\texttt{Qwen3-8B} vs.\ \texttt{Gemma3-12B}).
+  \item \textbf{Multimodal cohort and shared cutoffs.} We combine nine ADNI clinical tables, DTI summaries, rs-fMRI connectivity, and FreeSurfer cortical and 14-structure subcortical measurements. Reference norms are estimated from training participants.
+  \item \textbf{Evidence-linked diagnosis forecasts.} Specialists use read-only tools, exchange structured messages, and retain participant-specific histories. The lead uses bounded replanning \citep{yao2023react} and issues a forecast recorded in a hash-chained audit log. Outcome reflection occurs after scoring \citep{shinn2023reflexion}.
+  \item \textbf{Matched comparison on real visits.} We compare the panel with a supervised longitudinal Transformer \citep{vaswani2017attention,moghaddami2025transformer}, a carry-forward baseline, and three agent configurations that vary the panel, evidence modalities, or language model.
 \end{enumerate}
 
-\section{Multimodal ADNI Data and Anti-Leakage Protocol}
+\section{Cohort and Temporal Protocol}
 
-\subsection{Modalities and Newly Added Subcortical Features}
+\subsection{Data Sources and Modalities}
 
-All patient timelines are constructed exclusively from real ADNI records stored locally as dated \texttt{Event} objects ordered by \texttt{(patient, available\_at, evidence\_id)}, where \texttt{available\_at} never precedes \texttt{observed\_at}:
+We construct participant timelines from ADNI records. The replay uses recorded assessment and acquisition dates as proxies for availability. Actual processing and release times are unavailable for these inputs. We group records by participant and day, with a deterministic evidence identifier ordering within each batch.
 
 \begin{itemize}
-  \item \textbf{Clinical (9 allowlisted tables):} \texttt{DXSUM} (confirmed diagnoses \texttt{CN}, \texttt{MCI}, \texttt{AD}), \texttt{PTDEMOG} (sex, education), \texttt{MMSE}, \texttt{MOCA}, \texttt{ADAS} (11/13-item), \texttt{CDR} (global and sum-of-boxes), \texttt{FAQ}, \texttt{NEUROBAT} (Logical Memory, AVLT, fluency), and \texttt{GDSCALE} (GDS-15). Dementia rows lacking confirmed AD etiology (\texttt{DXDDUE=1}) and subjects with duplicate same-day diagnoses are quarantined.
-  \item \textbf{Structural MRI (FreeSurfer + 14 Subcortical ROIs):} Imports FreeSurfer global volumes, Euler reconstruction QC, 200 Schaefer cortical parcels \citep{schaefer2018local}, scanner metadata, and our newly integrated \texttt{freesurfer\_subcortical\_14.csv} (3,215 sessions $\times$ 14 subcortical structures), adding bilateral hippocampal and amygdala volumes normalized by estimated total intracranial volume (\texttt{eTIV}). Table diagnosis and age columns are explicitly excluded.
-  \item \textbf{Diffusion MRI (DTI):} Imports 116-region AAL scalar means (\texttt{FA}, \texttt{MD}, \texttt{RD}, \texttt{AxD}) \citep{tzourio2002aal} and $116 \times 116$ tract-count density/efficiency while ignoring diagnosis-bearing metadata. Because the local AAL index-to-anatomy order is unverified (\texttt{atlas\_labels\_verified=false}), tools withhold anatomical region names and expose index-independent global scalar summaries and numeric ROI lookups.
-  \item \textbf{Resting-State fMRI (FC):} Imports Schaefer-200 + 14 subcortical functional connectivity matrices (\texttt{schaefer200\_subcort14}), a modality previously shown to support longitudinal transition prediction with history-aware graph networks \citep{schaefer2018local,moghaddami2026rsfmri}, extracting valid-ROI Pearson and partial correlation means, ALFF/fALFF amplitude, ROI coverage, and head-motion QC (\texttt{mean\_fd}, \texttt{pct\_fd\_gt\_0\_5mm}).
+  \item \textbf{Clinical.} Nine allowlisted tables provide recorded diagnoses (\texttt{DXSUM}), sex and education (\texttt{PTDEMOG}), and cognitive, functional, and mood measures (\texttt{MMSE}, \texttt{MOCA}, \texttt{ADAS}, \texttt{CDR}, \texttt{FAQ}, \texttt{NEUROBAT}, \texttt{GDSCALE}).
+  \item \textbf{Structural MRI.} Features include FreeSurfer global volumes, Euler reconstruction quality, scanner metadata, and 200 Schaefer cortical parcels \citep{fischl2012freesurfer,schaefer2018local}. The source table supplies volumes for 14 subcortical structures across 3,215 sessions. The toolkit uses bilateral hippocampal and amygdala volumes normalized by estimated total intracranial volume (eTIV). The sMRI import excludes diagnosis and age columns.
+  \item \textbf{Diffusion MRI.} We use regional means of FA, MD, RD, and AxD across 116 AAL regions \citep{tzourio2002aal}, and density and efficiency from tract-count matrices. The tools use global summaries and numeric region indices because the local mapping from AAL indices to anatomical names is unverified. Diagnosis-bearing metadata is excluded.
+  \item \textbf{Resting-state fMRI.} We summarize functional connectivity over 200 Schaefer parcels and 14 subcortical structures. Measurements include Pearson and partial correlation summaries, ALFF/fALFF amplitude, region coverage, and head motion.
 \end{itemize}
 
 \begin{table}[t]
@@ -99,15 +101,15 @@ Total Cohort       & 278 & 1,243 & 92 & 504 / 555 / 184 \\
 \end{tabular}
 \end{table}
 
-\subsection{Cohort Construction and Causal Guards}
+\subsection{Eligibility, Split, and Reference Norms}
 
-Intersecting participants across clinical assessments and all three imaging modalities yields 300 overlapping participants; excluding 14 participants with unconfirmed-AD dementia and 8 with same-day conflicting diagnoses yields \textbf{278 eligible participants} and \textbf{1,243 next-diagnosis episodes} (Table~\ref{tab:cohort}). An episode is eligible only when the participant has a prior recorded diagnosis and at least one observation from every modality revealed strictly before the outcome date.
+Intersecting clinical assessments and the three imaging modalities yields 300 participants. We exclude 14 participants with unconfirmed AD etiology and eight with duplicate diagnosis dates. The resulting cohort comprises \textbf{278 participants} and \textbf{1,243 eligible episodes} (Table~\ref{tab:cohort}). An episode requires a prior recorded diagnosis and at least one observation from each modality dated strictly before the target diagnosis.
 
-Participants are split 60/20/20 (\texttt{seed=77}) stratified by whether any episode progresses. \texttt{CN} reference norms (mean and standard deviation for cross-sectional values and annualized changes with $\Delta t \ge 90$ days) are built strictly from \texttt{CN}-labelled scans of the \textbf{167 training subjects} (\texttt{13} clinical, \texttt{760} DTI, \texttt{1,028} FC, and \texttt{2,527} sMRI norm features); the engine aborts if any replayed test subject appears in the norm table. Every tool and plugin runs \texttt{check\_history(history, patient, cutoff)} to enforce single-patient isolation and forbid future evidence access.
+We split participants 60/20/20 (seed 77), stratified by whether they have a worsening episode. Reference means and standard deviations for cross-sectional values and annualized changes use eligible CN observations from the 167 training participants. We require at least 90 days between measurements for annualized changes. Training reference features cover clinical (13), DTI (760), functional connectivity (1,028), and sMRI (2,527) measurements. The replay checks that evaluation participants are disjoint from the reference cohort. Evidence tools are restricted to the current participant and records revealed by the cutoff.
 
 \section{Agentic System Design}
 
-\begin{figure*}[t]
+\begin{figure*}[!t]
 \centering
 \resizebox{0.96\textwidth}{!}{%
 \begin{tikzpicture}[
@@ -120,14 +122,14 @@ Participants are split 60/20/20 (\texttt{seed=77}) stratified by whether any epi
   darrow/.style={Latex-Latex,thick,draw=teal}
 ]
 \node[data] (src) {Multimodal ADNI Events\\{\tiny Clinical, sMRI+Subcort, DTI, rs-fMRI}};
-\node[proc,right=of src] (batch) {Daily Batcher \& Leakage Gate\\{\tiny Cutoff $t$; Audit QC \& Staleness}};
-\node[proc,right=of batch] (brief) {Deterministic Tool Briefs\\{\tiny 13 Read-Only Tools + Train CN Norms}};
+\node[proc,right=of src] (batch) {Chronological Replay\\{\tiny Reveal eligible records at cutoff}};
+\node[proc,right=of batch] (brief) {Deterministic Tools\\{\tiny Quality, Trends, Training Reference Values}};
 \node[proc,right=of brief,text width=4.0cm] (panel) {4-Specialist Panel (Check $\rightarrow$ Update)\\{\tiny Neurologist, Neuropsych., Radiologist, Tech.}};
 
 \node[refl,below=0.95cm of batch] (score) {If Diagnosis Arrives:\\{\tiny Score Earlier Forecasts Before Reveal}};
-\node[refl,below=0.95cm of brief] (reflect) {Outcome Reflection\\{\tiny Executable Scorecard $\rightarrow$ Memory}};
-\node[lead,below=0.95cm of panel,text width=4.0cm] (leadnode) {Lead Agent: Bounded Replanning\\{\tiny Tools / \texttt{consult\_ROLE} $\rightarrow$ Predict CN/MCI/AD + $\mathbf{p}$}};
-\node[data,below=0.95cm of src,text width=2.9cm] (log) {Hash-Chained SQLite\\{\tiny Immutable Audit Trail}};
+\node[refl,below=0.95cm of brief] (reflect) {Outcome Reflection\\{\tiny Update Participant Memory}};
+\node[lead,below=0.95cm of panel,text width=4.0cm] (leadnode) {Lead Agent and Forecast\\{\tiny Tool-Guided Plan $\rightarrow$ Diagnosis + $\mathbf{p}$}};
+\node[data,below=0.95cm of src,text width=2.9cm] (log) {SQLite Audit Log\\{\tiny Events, Messages, Forecasts, Scores}};
 
 \draw[arrow] (src) -- (batch);
 \draw[arrow] (batch) -- (brief);
@@ -135,29 +137,28 @@ Participants are split 60/20/20 (\texttt{seed=77}) stratified by whether any epi
 \draw[arrow] (batch) -- node[right,font=\tiny]{DX event} (score);
 \draw[arrow] (score) -- (reflect);
 \draw[arrow] (reflect) -- (leadnode);
-\draw[darrow] (panel.south) -- node[right,font=\tiny]{peer snapshot \& inbox} (leadnode.north);
+\draw[darrow] (panel.south) -- node[right,font=\tiny]{reports \& consultations} (leadnode.north);
 \draw[arrow] (leadnode.south) -- ++(0,-0.35) -| (log.south);
-\draw[arrow] (log.north) -- node[left,font=\tiny]{prior} (src.south);
-\draw[arrow] (log.east) -- (score.west);
+\draw[arrow] (score.west) -- (log.east);
 \end{tikzpicture}}
-\caption{End-to-end longitudinal multi-agent architecture. Diagnoses score pending earlier forecasts \emph{before} entering patient memory or triggering outcome reflection. Deterministic tools compute training-normed briefs; specialists perform bounded follow-up checks and snapshot-synchronous peer exchange before the Lead Agent executes bounded replanning and directly outputs \texttt{CN}/\texttt{MCI}/\texttt{AD} predictions and probabilities.}
+\caption{Longitudinal forecast and scoring workflow. Specialists exchange evidence-linked reports before the lead issues a forecast. At each target visit, the engine scores the pending forecast before revealing the diagnosis and updating participant memory.}
 \label{fig:architecture}
 \end{figure*}
 
-\subsection{Workflow Mechanics and Agentic Techniques}
+\subsection{Evidence Tools and Specialist Deliberation}
 
-Figure~\ref{fig:architecture} illustrates the full event-driven architecture. For each patient timeline, records are grouped into daily \texttt{available\_at} batches and processed through five coordinated mechanisms:
+Figure~\ref{fig:architecture} shows how the replay reveals observations, runs specialist tools, and scores forecasts.
 
 \begin{enumerate}
-  \item \textbf{Deterministic Tool Grounding:} Rather than dumping hundreds of raw ROI arrays into a small LLM context, 13 pure-Python read-only tools (Table~\ref{tab:roles}) compute exact longitudinal slopes, screening cut-offs, eTIV-normalized atrophy $z$-scores, motion QC, and cross-modal concordance against frozen training-set \texttt{CN} norms. Model inputs are explicitly bounded to 18,000 characters with disclosed compaction.
-  \item \textbf{Role Specialization \& Bounded Check--Update Loop:} Four specialists receive role-scoped tool briefs and emit JSON-schema-constrained v2 reports containing a qualitative diagnostic \texttt{stance} (\texttt{stable}, \texttt{progressing}, \texttt{improving}, or \texttt{insufficient} relative to the latest revealed diagnosis), \texttt{confidence}, \texttt{revision}, exact \texttt{evidence\_ids}, one optional follow-up \texttt{next\_check}, and up to two addressed \texttt{peer\_messages}. Up to one requested follow-up check per update (\texttt{expert\_checks=1}) executes deterministically; quiet results skip redundant LLM calls.
-  \item \textbf{Snapshot-Synchronous Peer Deliberation:} During \texttt{peer\_rounds=1}, addressed messages (\texttt{share}, \texttt{challenge}, \texttt{request\_recheck}) are routed only to their named recipients alongside a frozen snapshot of all specialists' independent reports, ensuring iteration order cannot bias visibility \citep{du2024improving,kim2024mdagents}.
-  \item \textbf{Bounded Lead Replanning:} The Lead Agent runs a ReAct-style \citep{yao2023react} action--observation loop (\texttt{max\_steps=2}) over allowlisted cross-cutting tools (\texttt{audit\_evidence}, \texttt{summarize\_changes}, \texttt{temporal\_alignment}, \texttt{cross\_modality\_concordance}) or \texttt{consult\_ROLE} specialist re-checks before stopping.
-  \item \textbf{Patient-Local Memory \& Outcome Reflection:} On any diagnosis day, all earlier pending forecasts are scored first. An executable \texttt{expert\_scorecard} grades each specialist's first and final qualitative stance against the true transition, and the Lead and active specialists generate concise reflections stored in patient-local memory (last 4--6 reports per role; no weight updates or cross-patient leakage) \citep{shinn2023reflexion}.
+  \item \textbf{Evidence briefs.} Thirteen read-only tools summarize measurements, longitudinal changes, quality, and cross-modal concordance (Table~\ref{tab:roles}). Briefs include deviations from training CN reference values where applicable. Model contexts are bounded at 18,000 characters and record when they are compacted.
+  \item \textbf{Specialist reports and checks.} Each specialist produces a structured report with a qualitative stance, confidence, evidence identifiers, an optional check, and up to two addressed messages. A specialist can execute at most one requested check per update and can revise its assessment based on the result.
+  \item \textbf{Peer deliberation.} Specialists first report independently. In the peer round, they receive the same snapshot of independent reports and the messages addressed to them \citep{du2024improving,kim2024mdagents}.
+  \item \textbf{Lead replanning.} The lead can use cross-modal tools or consult a specialist in a bounded, two-step action--observation loop before forecasting \citep{yao2023react}.
+  \item \textbf{Memory and reflection.} The engine scores pending forecasts before revealing the day's diagnosis. The lead and specialists can then record outcome reflections in participant-specific memory. A stance scorecard records agreement with the observed transition \citep{shinn2023reflexion}.
 \end{enumerate}
 
 \begin{table}[t]
-\caption{Specialist panel roles, modality scopes, and deterministic tools. In the single-agent ablation, the Lead receives all enabled brief and planning tools directly.}
+\caption{Specialist roles, modality scopes, and tools. The single lead has direct access to the enabled tools.}
 \label{tab:roles}
 \vskip 0.08in
 \centering
@@ -186,36 +187,38 @@ Lead Agent & All active & \texttt{diagnosis\_history}, \texttt{temporal\_alignme
 \end{tabular}
 \end{table}
 
-\subsection{Direct Diagnosis Prediction and \texttt{forecast\_days} Scheduling}
+\subsection{Forecasting and Scoring}
 
-At the final \texttt{release} step, the Lead Agent directly outputs \texttt{predicted\_diagnosis} $\in \{\texttt{CN}, \texttt{MCI}, \texttt{AD}\}$ and class probabilities $\{p_{\text{CN}}, p_{\text{MCI}}, p_{\text{AD}}\}$ (schema-enforced, normalized to sum to 1.0, and prompted to keep each class probability $\ge 0.01$ to avoid extreme log-loss spikes). Schema validation rejects any report or planning decision citing unknown or future \texttt{evidence\_ids}, triggering a deterministic fallback only upon provider failure.
+The lead produces a diagnosis in $\{\texttt{CN}, \texttt{MCI}, \texttt{AD}\}$ and a probability for each class. The engine validates the output and normalizes the probabilities. Reports and planning decisions must cite only revealed evidence. If the final lead report fails, the engine carries forward the prior diagnosis with probability 0.80 and assigns 0.10 to each other class. The primary evaluation scores that forecast as issued. A sensitivity analysis counts final lead failures as incorrect predictions.
 
-Because ADNI often records clinical and imaging acquisitions across intermediate upload dates between diagnostic episodes (99 date batches across 33 episodes in our 10-subject subset), running the full panel on every intermediate date would triple GPU runtime without changing episode evaluations. We therefore introduce \texttt{forecast\_days} scheduling: every intermediate batch is still revealed chronologically and audited, and every diagnosis visit still scores prior forecasts and triggers outcome reflection, while the specialist panel and Lead forecast execute at each episode's exact pre-outcome cutoff date $t_{\text{cut}}$ (aggregating all modalities revealed since the prior forecast). All events, briefs, tool results, peer messages, plans, forecasts, and scores are appended to an immutable SHA-256 hash-chained SQLite log.
+For each target diagnosis, $t_{\text{cut}}$ is the last date with an eligible observation before $t_{\text{dx}}$ in the four-modality replay. All configurations use the same target visits and forecast dates. The clinical-only replay can forecast on a scheduled date without a clinical observation, using the clinical history already revealed. The engine processes intermediate observations in chronological order and withholds the entire target day's batch until the earlier forecast has been scored. A hash-chained SQLite log records observations, tool results, messages, predictions, and scores.
 
 \section{Experimental Setup and Baselines}
 
 \subsection{Longitudinal Transformer Baseline}
 
-We compare the agentic workflow against a supervised PyTorch \textbf{Longitudinal Transformer} \citep{moghaddami2025transformer} trained on the identical cohort and 60/20/20 participant split. For each episode, \texttt{build\_episode\_sequences} constructs a strictly causal sequence of up to 24 chronological dates ending at $t_{\text{cut}}$ and restricted to dates on which a diagnosis or at least one active modality arrived (preventing imaging-only timestamps from entering the clinical-only Transformer). Each step carries forward the latest \texttt{GroupedBranch} features (including the newly ingested subcortical volumes) alongside missingness indicators, modality presence/age metadata, latest prior diagnosis one-hot encoding, and a 4D elapsed-time encoding ($\Delta t$ to $t_{\text{cut}}$ and step-to-step $\Delta t$ on linear and log-month scales). Standardization statistics are fit exclusively on the 167 training subjects (94 multimodal numeric features, $\text{step\_dim}=204$; 13 clinical features, $\text{step\_dim}=33$). A 2-layer causal-masked Transformer ($d_{\text{model}}=64$, 4 heads, $\text{FFN}=128$, dropout 0.25) is trained with AdamW ($\text{lr}=10^{-3}$, weight decay $10^{-2}$, cosine schedule, up to 80 epochs, \texttt{seed=77}) using validation-log-loss early stopping and temperature scaling \citep{guo2017calibration}. We evaluate both four-modality and clinical-only Transformers alongside a \textbf{Last Recorded Diagnosis} carry-forward baseline.
+The supervised longitudinal Transformer \citep{moghaddami2025transformer} uses the same participant split. Each episode supplies up to 24 dated steps through the common cutoff. A step requires a diagnosis or a measurement from an enabled modality. Thus the clinical model uses only clinical and diagnosis dates. Steps contain the latest numerical features, missingness indicators, modality presence and age, prior diagnosis, and elapsed-time encodings. The multimodal and clinical models use 94 and 13 numerical features, respectively, and both estimate standardization statistics on the training partition.
 
-\subsection{Retrospective 10-Subject Benchmark and Ablations}
+The Transformer has two causally masked encoder layers ($d_{\text{model}}=64$, four attention heads, feed-forward width 128, dropout 0.25). We train with AdamW (learning rate $10^{-3}$, weight decay $10^{-2}$, cosine schedule, up to 80 epochs, seed 77), select the checkpoint by validation log loss, and apply validation temperature scaling \citep{guo2017calibration}. Both Transformer configurations are compared with carry-forward of the last recorded diagnosis.
 
-From the 55 held-out test participants, \texttt{select\_agent\_subset} deterministically selects 10 multi-visit participants ($\ge 2$ eligible episodes each; 5 progressors and 5 non-progressors; \texttt{seed=77}), ranking candidates by fewest date batches (then fewest episodes) to pick the shortest eligible timelines within each stratum and bound local GPU replay cost. This yields a retrospective benchmark of \textbf{33 repeated episodes} across 10 selected participants (7 \texttt{CN}, 17 \texttt{MCI}, 9 \texttt{AD}, and 6 worsening transitions across 99 date batches). All agentic variants run locally on a single NVIDIA RTX 4070 Ti (12 GB VRAM) via Ollama \texttt{0.40.19} (\texttt{temperature=0}, \texttt{seed=77}, $\texttt{num\_ctx}=16384$); exact configuration keys are documented in \texttt{evaluation/project2/README.md}:
+\subsection{Agent Benchmark and Ablations}
+
+From the 55 held-out participants, we select five with worsening episodes and five without, requiring at least two eligible episodes per participant. Within each stratum, we prioritize shorter timelines by date-batch count, then episode count, with a seeded tie-break. The benchmark has \textbf{33 episodes} (7 CN, 17 MCI, 9 AD), including six worsening transitions and two reversions. The median forecast horizon is 14 days (interquartile range 6--124 days). Ollama 0.40.19 runs the agents on an NVIDIA RTX 4070 Ti with temperature zero, seed 77, and a 16,384-token context.
 
 \begin{enumerate}
-  \item \textbf{Main (\texttt{Qwen3-8B} 4-Modality Panel):} Uses \texttt{qwen3:8b} \citep{qwen3_2025} (\texttt{think=false}), all 4 modalities, all 4 specialists, 1 peer round, at most 1 follow-up check per specialist per daily update, Lead planning ($\text{max\_steps}=2$), patient memory, and outcome reflection.
-  \item \textbf{Ablation 1 (Single-Agent Lead):} Removes all specialists and peer rounds while enabling \texttt{lead\_all\_tools}, giving the Lead the identical deterministic brief and planning tools across all 4 modalities.
-  \item \textbf{Ablation 2 (Clinical-Only Panel):} Restricts active branches and specialists to clinical evidence (neurologist and neuropsychologist) under the same multi-agent protocol. Because its runner selects the latest eligible \emph{clinical} date on or before $t_{\text{cut}}$, 6 of its 33 forecasts were issued 1--25 days earlier than in the four-modality runs (while evaluating the identical 33 target diagnosis visits).
-  \item \textbf{Ablation 3 (\texttt{Gemma3-12B} Panel):} Replaces \texttt{Qwen3-8B} with \texttt{Gemma3-12B} \citep{gemma3_2025} under the identical four-modality multi-agent configuration.
+  \item \textbf{Four-modality Qwen3-8B panel.} The main system uses Qwen3-8B \citep{qwen3_2025} with thinking mode disabled, four specialists, one peer round, and at most one check per specialist per forecast update. Lead replanning, participant memory, and outcome reflection are enabled.
+  \item \textbf{Single lead.} One Qwen3-8B agent uses the deterministic tools across all four modalities. Specialist calls and peer rounds are disabled.
+  \item \textbf{Clinical Qwen3-8B panel.} The neurologist and neuropsychologist use clinical data at the common forecast dates. This varies the input modalities and the panel.
+  \item \textbf{Four-modality Gemma3-12B panel.} Gemma3-12B \citep{gemma3_2025} replaces Qwen3-8B in the four-modality panel.
 \end{enumerate}
 
-We evaluate classification (Accuracy with exact hit counts, Balanced Accuracy, Macro F1, Per-Class Recall), multi-class probability scores (Log Loss, macro one-vs-rest \textbf{mAUC}), progression detection among at-risk \texttt{CN}/\texttt{MCI} episodes ($n=26$: Progression Recall, F1, ROC-AUC), and efficiency/reliability (requests, tokens, summed per-subject replay time, peer messages, tool checks, and error counts).
+We report accuracy, balanced accuracy, macro F1, per-class recall, log loss, and macro one-vs-rest ROC-AUC (mAUC). Among 26 episodes with prior CN or MCI, a prediction counts as progression when it is more severe than the prior diagnosis. Progression ROC-AUC ranks the summed probabilities of more severe classes. Resource measures include model requests with internal retries grouped, tokens with recorded usage, and summed per-participant replay time.
 
 \section{Results and Analysis}
 
 \subsection{Full Held-Out Baseline Performance}
 
-Table~\ref{tab:fulltest} summarizes the supervised baselines across all 55 held-out test participants (258 episodes, 17 progressions). Repeating the last diagnosis yields high accuracy (0.899, 232/258) due to class persistence in ADNI, but fails to detect clinical progression (0/17). Restricting the sequence builder to clinical/diagnosis dates, the clinical-only Longitudinal Transformer achieves strong accuracy (0.857, 221/258), the lowest log loss (0.353), and the highest mAUC (0.959) and progression ROC-AUC (0.826) with 6/17 progression recall. Adding all imaging branches preserves 6/17 progression recall while raising log loss to 0.518 (mAUC 0.911), potentially reflecting higher feature dimensionality relative to the 742 training episodes, though our experiment did not isolate dimensionality from imaging noise.
+Across all 55 held-out participants, carrying forward the last diagnosis correctly forecasts 232/258 episodes (0.899) and detects none of the 17 worsening transitions (Table~\ref{tab:fulltest}). The clinical Transformer correctly forecasts 221/258 episodes and detects 6/17 worsening transitions. Among the two Transformers, it has the lowest log loss (0.353) and the highest multiclass and progression ROC-AUC (0.959 and 0.826). The four-modality Transformer also detects 6/17 worsening transitions and has a log loss of 0.518.
 
 \begin{table}[t]
 \caption{Full held-out ADNI test split performance (55 participants, 258 episodes, 17 worsening transitions).}
@@ -235,8 +238,8 @@ Transformer (4-Mod)  & .771 & .762 & .755 & .518 & .911 & \textbf{6/17 (.35)} & 
 \end{tabular}
 \end{table}
 
-\begin{table*}[t]
-\caption{Retrospective comparison on the 10 selected ADNI test participants (33 repeated episodes, 6 progression transitions). Best values per column are bolded. $\dagger$ Clinical-only agents targeted the identical 33 diagnosis visits, but 6 forecasts were issued 1--25 days earlier on the latest clinical event; the clinical-only Transformer predicts on common cutoffs using clinical/diagnosis sequence steps only.}
+\begin{table*}[!t]
+\caption{Diagnosis and progression performance across 33 episodes at shared forecast cutoffs in 10 held-out ADNI participants. The table reports recall for the six worsening transitions and ROC-AUC over episodes eligible to worsen. Bold marks the best value in each column.}
 \label{tab:subset}
 \vskip 0.08in
 \centering
@@ -250,44 +253,35 @@ Last Recorded Diagnosis                      & .758 (25/33) & .752 & .755 & --- 
 Temporal Transformer (4-Modality)            & .636 (21/33) & .639 & .639 & .947 & .832 & 1/6 (.167) & .286 & \textbf{.858} \\
 Temporal Transformer (Clinical Only)         & .758 (25/33) & .717 & .739 & .756 & \textbf{.901} & 2/6 (.333) & .500 & .842 \\
 \midrule
-\textbf{Multi-Agent 4-Modality (\texttt{Qwen3-8B}) [Main]} & \textbf{.788 (26/33)} & \textbf{.772} & .775 & .762 & .834 & 1/6 (.167) & .286 & .554 \\
+\textbf{Multi-Agent 4-Modality (\texttt{Qwen3-8B}) [Main]} & \textbf{.788 (26/33)} & \textbf{.772} & \textbf{.775} & .762 & .834 & 1/6 (.167) & .286 & .554 \\
 Single-Agent Lead-Only (\texttt{Qwen3-8B}) [Abl.\ 1]       & .697 (23/33) & .640 & .659 & .917 & .776 & 2/6 (.333) & .364 & .513 \\
-Multi-Agent Clinical-Only (\texttt{Qwen3-8B}) [Abl.\ 2]$\dagger$ & \textbf{.788 (26/33)} & \textbf{.772} & \textbf{.781} & \textbf{.588} & \textbf{.901} & 1/6 (.167) & .286 & .717 \\
+Multi-Agent Clinical-Only (\texttt{Qwen3-8B}) [Abl.\ 2]     & .758 (25/33) & .752 & .755 & \textbf{.650} & .843 & 0/6 (.000) & .000 & .721 \\
 Multi-Agent 4-Modality (\texttt{Gemma3-12B}) [Abl.\ 3]     & .667 (22/33) & .578 & .591 & .874 & .832 & \textbf{3/6 (.500)} & \textbf{.600} & .688 \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\subsection{Agentic System vs.\ Transformer and Ablations}
+\subsection{Matched-Cutoff Comparison and Ablations}
 
-\begin{figure*}[t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=0.90\textwidth]{figures/fig_performance_comparison.pdf}
-\caption{Matched 10-subject real-ADNI comparison ($n=33$ episodes). (a) Multi-agent \texttt{Qwen3-8B} configurations achieve 0.788 accuracy (26/33) and 0.772 balanced accuracy, while \texttt{Gemma3-12B} reaches 3/6 progression recall (0.50). (b--c) Multi-class ROC-AUC (\texttt{mAUC}) and log loss show \texttt{Clinical-Only Qwen3-8B} (0.901 \texttt{mAUC}, 0.588 log loss) and \texttt{Trans.\ (Clin)} (0.901 \texttt{mAUC}, 0.756 log loss) ahead of \texttt{Single-Agent} (0.776 \texttt{mAUC}, 0.917 log loss) and \texttt{Transformer 4-Mod} (0.832 \texttt{mAUC}, 0.947 log loss).}
-\label{fig:perf}
-\end{figure*}
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.88\textwidth]{figures/fig_confusion_matrices.pdf}
-\caption{Confusion matrices on the 10-subject real-ADNI test subset ($n=33$). Multi-agent \texttt{Qwen3-8B} balances \texttt{CN} (71\%), \texttt{MCI} (82\%), and \texttt{AD} (78\%) recall, whereas \texttt{Gemma3-12B} shifts predictions heavily toward \texttt{MCI} (94\% \texttt{MCI} recall, 22\% \texttt{AD} recall).}
+\includegraphics[width=0.94\textwidth]{figures/fig_confusion_matrices.pdf}
+\caption{Next-visit confusion matrices ($n=33$). Cells show counts and percentages within each observed diagnosis.}
 \label{fig:cm}
 \end{figure*}
 
-Table~\ref{tab:subset}, Figure~\ref{fig:perf}, and Figure~\ref{fig:cm} present the retrospective evaluation on the 10 selected test participants:
+The four-modality Qwen3-8B panel correctly forecasts 26/33 episodes, compared with 21/33 for the four-modality Transformer and 25/33 each for carry-forward and the clinical Transformer (Table~\ref{tab:subset}, Figure~\ref{fig:cm}). The panel classifies all 25 stable episodes correctly, detects one of six worsening transitions, and misses both reversions. Counting its one successful fallback as a miss yields 25/33, equal to carry-forward. The Transformers achieve progression ROC-AUC of 0.842--0.858, compared with 0.554 for the four-modality Qwen3-8B panel.
 
-\textbf{Multi-Agent vs.\ Temporal Transformer \& Sensitivity:} With zero task-specific training on the target cohort, the four-modality \texttt{Qwen3-8B} panel reaches 26/33 accuracy (0.788) vs.\ 21/33 (0.636) for the 4-modality Transformer, 25/33 (0.758) for the clinical-only Transformer, and 25/33 (0.758) for carry-forward, alongside 0.772 balanced accuracy, 0.834 \texttt{mAUC}, and 0.762 log loss. Decomposing the 33 episodes highlights the difference between stable next-diagnosis accuracy and progression sensitivity: the panel correctly classifies 25/25 stable transitions (5/5 \texttt{CN}, 13/13 \texttt{MCI}, 7/7 \texttt{AD}) plus 1/6 worsening transitions (0/2 reversions), giving a one-episode edge over carry-forward (25/33). Counting its one successful Lead fallback (\texttt{subject\_31} Ep.\ 2) as an agent failure reduces both to 25/33. Meanwhile, the Transformers retain stronger continuous progression ranking (ROC-AUC 0.842--0.858 vs.\ 0.554--0.717) because small local LLMs emit coarse discrete probabilities (e.g., 0.98 or 0.60).
+\paragraph{Single-agent ablation.} The single lead correctly forecasts 23/33 episodes and reaches 0.640 balanced accuracy, compared with 0.772 for the panel. Counting the single lead's successful fallback as a miss yields 22/33. The panel correctly classifies five of five stable CN episodes, compared with two of five for the single lead. The single lead detects two of six worsening transitions and one of two reversions.
 
-\textbf{Ablation 1 (Multi-Agent vs.\ Single-Agent):} Giving a single Lead Agent the identical deterministic tools (\texttt{lead\_all\_tools}) degrades accuracy from 26/33 (0.788) to 23/33 (0.697; or 22/33 excluding its one Lead fallback), balanced accuracy from 0.772 to 0.640 ($-13.2$ pp), \texttt{mAUC} from 0.834 to 0.776, and log loss from 0.762 to 0.917. Notably, the panel correctly classifies 5/5 stable \texttt{CN} visits vs.\ 2/5 for the single Lead (which collapses \texttt{CN} recall to 43\%, Figure~\ref{fig:cm}), even though the single Lead detects 2/6 worsening transitions vs.\ 1/6 for the full panel (plus 1/2 reversions vs.\ 0/2).
+\paragraph{Clinical-only ablation.} The clinical panel correctly forecasts 25/33 diagnoses and detects none of the six worsening transitions. Its log loss is 0.650, the lowest on the matched subset. Its progression ROC-AUC is 0.721, compared with 0.554 for the four-modality Qwen3-8B panel.
 
-\textbf{Ablation 2 (Four Modalities vs.\ Clinical-Only):} Restricting the panel to clinical evidence matches 26/33 accuracy (0.788) and 0.772 balanced accuracy while improving macro F1 (0.781), \texttt{mAUC} (\textbf{0.901}), log loss (\textbf{0.588}), and progression ROC-AUC (0.717), though 6 of its 33 forecasts were issued 1--25 days earlier. This mirrors the Transformer baseline: longitudinal cognitive/functional trajectories carry the strongest short-term signal, whereas unadjusted neuroimaging features can hurt probability scores in small-sample cohorts.
+\paragraph{Model ablation.} Gemma3-12B detects three of six worsening transitions, the highest count among the evaluated systems. It predicts MCI for seven of nine AD episodes, with overall accuracy of 22/33 and balanced accuracy of 0.578.
 
-\textbf{Ablation 3 (\texttt{Qwen3-8B} vs.\ \texttt{Gemma3-12B}):} Switching to \texttt{Gemma3-12B} triples progression recall relative to the \texttt{Qwen3-8B} panel (\textbf{3/6} vs.\ 1/6; 50.0\%, progression F1 \textbf{0.600}) and cuts provider errors to 1/635 calls. However, \texttt{Gemma3-12B} exhibits a strong \texttt{MCI} prior bias (94\% \texttt{MCI} recall), misclassifying 7/9 \texttt{AD} episodes as \texttt{MCI} and lowering accuracy to 22/33 (0.667) and balanced accuracy to 0.578.
-
-\subsection{Efficiency, Collaboration, and Cost Trade-Offs}
+\subsection{Replay Cost and Collaboration}
 
 \begin{table}[t]
-\caption{Efficiency, collaboration activity, and execution errors across the 10-subject replay (Replay(s) sums per-subject wall-clock replay times across the 10 subjects).}
+\caption{Replay activity and errors across 10 participants. Replay time sums per-participant wall-clock durations. Err reports provider or validation, planning, and tool errors, respectively.}
 \label{tab:efficiency}
 \vskip 0.08in
 \centering
@@ -299,43 +293,53 @@ Variant & Reqs & Tok(M) & Replay(s) & Peers & Chk & Err(P/Pl/T) \\
 \midrule
 Multi-Agent \texttt{Qwen3-8B}  & 637 & 2.58 & 3,942 & 374 & 82 & 5/1/0 \\
 Single-Agent \texttt{Qwen3-8B} & 135 & 0.65 & 615   & 0   & 0  & 1/0/0 \\
-Clin-Only \texttt{Qwen3-8B}    & 404 & 1.42 & 1,986 & 122 & 48 & 6/0/0 \\
+Clin-Only \texttt{Qwen3-8B}    & 397 & 1.38 & 2,106 & 119 & 44 & 4/0/0 \\
 Multi-Agent \texttt{Gemma3-12B}& 635 & 2.79 & 4,598 & 267 & 72 & 1/0/0 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{figure*}[t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=0.87\textwidth]{figures/fig_efficiency_and_subjects.pdf}
-\caption{(a) Balanced accuracy vs.\ summed per-subject agent replay time (log scale; bubble area proportional to exact total tokens). \texttt{Multi-Agent Qwen3-8B} and \texttt{Clin-Only Qwen3-8B} exceed the single-agent and Transformer balanced-accuracy reference lines at $3.2\times$--$6.4\times$ the replay time of \texttt{Single-Agent}. (b) Per-subject correctness across the 10 anonymized test participants (\texttt{S15}--\texttt{S54}).}
+\includegraphics[width=0.94\textwidth]{figures/fig_efficiency_and_subjects.pdf}
+\caption{(a) Balanced accuracy against summed replay time on a log scale. Bubble area reflects recorded tokens and horizontal lines mark the Transformer baselines. (b) Fraction of correct forecasts by participant. Asterisks mark participants with worsening transitions.}
 \label{fig:eff}
 \end{figure*}
 
-Table~\ref{tab:efficiency} and Figure~\ref{fig:eff} quantify the accuracy--compute trade-off across the four agentic replays. \texttt{Multi-Agent Qwen3-8B} requires $4.7\times$ more requests (637 vs.\ 135) and $6.4\times$ longer summed replay time (3,942s vs.\ 615s) than \texttt{Single-Agent Qwen3-8B} to gain +13.2 pp balanced accuracy, whereas \texttt{Clinical-Only Qwen3-8B} matches that accuracy at roughly half the token and time cost of the 4-modality panel. (For context, end-to-end Transformer sequence building, training, calibration, and full-test evaluation completed in 13.6--20.0s on the same GPU, though per-episode inference time was not timed separately.)
+The four-modality Qwen3-8B panel makes 637 model requests and takes 3,942 summed replay seconds, compared with 135 requests and 615 seconds for the single lead (Table~\ref{tab:efficiency}, Figure~\ref{fig:eff}). The clinical panel makes 397 requests and takes 2,106 summed seconds. These durations include workflow overhead and can overlap across participants.
 
-\section{Case Studies, Execution Failures, and Limitations}
+\section{Case Studies and Execution Failures}
 
-\subsection{Representative Anonymized Case Studies}
+\subsection{Representative Forecasts}
 
-\textbf{Stable Multimodal Confirmation (\texttt{subject\_15}, 3/3 correct, log loss 0.020):} Across three annual episodes (\texttt{2019--2021}), all true transitions are \texttt{AD} $\rightarrow$ \texttt{AD}, which the carry-forward baseline also predicts 3/3. Rather than demonstrating progression detection, this trace illustrates cross-modal grounding with our newly ingested subcortical volumes: \texttt{StructuralAtrophy} reported eTIV-normalized hippocampal ($z = -1.44$) and amygdala ($z = -1.83$) atrophy alongside ventricular enlargement ($z = +2.18$) and reduced cortical thickness ($z = -2.16$), while specialists exchanged \texttt{request\_recheck} peer messages citing exact \texttt{MMSE} and \texttt{MOCA} IDs. The \texttt{Qwen3-8B} panel predicted \texttt{AD} with $\mathbf{p}=[0.01, 0.01, 0.98]$ on all 3 visits, whereas \texttt{Gemma3-12B} drifted to \texttt{MCI} on all 3 visits (0/3, \texttt{S15} in Figure~\ref{fig:eff}b).
+\paragraph{Stable AD (S15).} The Qwen3-8B panel and carry-forward both correctly predict AD across three episodes. For the representative forecast, the structural specialist cites below-reference eTIV-normalized hippocampal ($z=-1.44$) and amygdala volumes ($z=-1.83$), above-reference ventricular volume ($z=2.18$), and below-reference cortical thickness ($z=-2.16$). The specialists also exchange requests to recheck specific MMSE and MoCA records. The panel assigns AD probability 0.98 in all three episodes. The Gemma3-12B panel predicts MCI in all three.
 
-\textbf{Oscillating Trajectory and Prediction Inertia (\texttt{subject\_19}, 1/3 correct):} \texttt{subject\_19} exhibits an oscillating clinical course (\texttt{MCI} $\rightarrow$ \texttt{CN} $\rightarrow$ \texttt{MCI} $\rightarrow$ \texttt{CN}) with incomplete DTI tractography (\texttt{dti:subject\_19\_2018-07-05}). Although the neuropsychologist raised possible practice effects on Episode 1 and cognitive worsening on Episode 2 via peer \texttt{challenge} messages, the \texttt{Qwen3-8B} Lead emitted the \emph{exact same} \texttt{MCI} prediction and probability vector ($\mathbf{p}=[0.25, 0.60, 0.15]$) on all three visits. Consequently, matching Episode 2's \texttt{CN} $\rightarrow$ \texttt{MCI} label reflects persistent prediction inertia (likely reinforced by mild structural atrophy) rather than evidence that peer exchange changed the forecast, causing errors when Episodes 1 and 3 reverted to \texttt{CN}. Across the cohort (\texttt{S26*}, \texttt{S39*}, \texttt{S53*}), \texttt{Multi-Agent Qwen3-8B} outperformed \texttt{Single-Agent} overall (26/33 vs.\ 23/33) primarily by avoiding 3 false \texttt{MCI} alarms on stable \texttt{CN} visits (\texttt{S39*}: 3/4 vs.\ 1/4) and updating faster after post-conversion diagnoses (\texttt{S26*}: 3/5 vs.\ 2/5; \texttt{S53*}: 2/3 vs.\ 1/3).
+\paragraph{Alternating diagnoses (S19).} Recorded diagnoses alternate between MCI and CN across three transitions. The neuropsychologist raises possible practice effects in the first episode and possible cognitive decline in the second. The lead assigns the same probabilities to all three episodes, $\mathbf{p}=[0.25,0.60,0.15]$ in CN, MCI, AD order. The resulting MCI prediction matches the middle visit and misses both returns to CN.
 
 \subsection{Execution Failure Audit}
 
-Across all 1,811 LLM calls in the four runs, \textbf{tool execution errors were 0} and \textbf{planning errors were 1}, while provider/validation errors totaled 13 ($0.72\%$: 5 in 4-modality \texttt{Qwen3-8B}, 1 in single-agent \texttt{Qwen3-8B}, 6 in clinical-only \texttt{Qwen3-8B}, and 1 in \texttt{Gemma3-12B}). Auditing all 14 error rows directly in the SQLite logs yields an exact three-way breakdown: (1) \textbf{9} specialist or Lead report/peer-message citation-boundary rejections (\texttt{message} rows with \texttt{valid=false} citing an unrevealed or invalid \texttt{evidence\_id}), (2) \textbf{1} Lead planner citation-boundary rejection (\texttt{plan\_error}), and (3) \textbf{4} JSON parse errors (\texttt{JSONDecodeError: Unterminated string}) in \texttt{Qwen3-8B} after bounded retry. Critically, two of the 9 report citation errors occurred at the final \texttt{release} Lead step---\texttt{subject\_31} Episode 2 in multi-agent \texttt{Qwen3-8B} and \texttt{subject\_15} Episode 1 in single-agent \texttt{Qwen3-8B}---causing the engine's deterministic fallback to carry forward the previous diagnosis (\texttt{AD}, $\mathbf{p}=[0.10, 0.10, 0.80]$), which entered the primary episode scores (both happened to match true \texttt{AD} $\rightarrow$ \texttt{AD} visits).
+Across 1,804 model requests, the audit logs record eight report citation rejections, three JSON parse failures after retry, and one planner citation rejection. No tool execution errors occur. Two invalid final reports trigger carry-forward forecasts, one in the four-modality Qwen3-8B panel and one in the single lead. Both correctly forecast stable AD and contribute one correct prediction to their respective primary scores.
 
-\subsection{Limitations and Future Scaling}
+\section{Discussion}
 
-First, while our Transformer baselines cover all 55 test participants ($n=258$ episodes), the full multi-date agentic benchmark covers a 10-participant selected subset ($n=33$ repeated episodes, 6 progressions) biased toward shorter timelines due to local single-GPU latency (3.09 hours [11,142s] of summed per-subject replay time across all 4 agent runs on an RTX 4070 Ti); full 55-subject agentic execution is estimated at $\sim$17 hours locally and is supported via \texttt{--all-test-subjects}. Second, in the completed clinical-only ablation runs, 6 episodes executed 1--25 days earlier than the four-modality runs (we have since added forecast-only cutoff handling in \texttt{engine.py} and exact-cutoff enforcement in \texttt{run\_project2\_agents.py} for fresh matched-cutoff reruns), and two final Lead fallbacks entered the primary scores as audited above. Third, our \texttt{CN} reference norms are not adjusted for age, sex, or scanner site, and the AAL116 index-to-region mapping remains unverified locally. Finally, \texttt{Qwen3-8B} emits coarse discrete probabilities that hurt progression ROC-AUC relative to the Transformer; combining learned temporal and graph encoders \citep{moghaddami2025transformer,moghaddami2026rsfmri} with specialist deliberation is a promising next step.
+The agent benchmark is a retrospective pilot selected for short timelines and a balance of participants with and without worsening. Its 33 episodes are repeated measures from 10 people, with six worsening transitions and two reversions. The reported estimates describe this subset. The 55-participant baseline results show the effect of class persistence in the broader test split, where the proportion of worsening episodes is lower.
+
+Assessment and acquisition dates approximate evidence availability. The cutoff schedule is defined retrospectively relative to target visits. The CN reference distributions are unadjusted for age, sex, and scanner site, and local AAL116 region ordering remains unverified. The clinical ablation jointly varies inputs and specialist roles. Repeated class probability vectors, as in S19, can tie risk scores and limit ranking performance.
+
+\section{Conclusion}
+
+On shared forecast cutoffs, the four-modality Qwen3-8B panel correctly forecasts more next-visit diagnoses than the four-modality Transformer and the single lead. Its accuracy equals carry-forward when a successful fallback is counted as a miss. Accurate forecasts of stable diagnoses and evidence-linked deliberation can coexist with weak detection of worsening. These results support reporting progression discrimination and fallback-sensitive scores alongside next-visit accuracy in longitudinal agent benchmarks.
 
 \section{Contributions and Acknowledgments}
 
-Mahdi Moghaddami and Brett Piggott jointly designed and implemented the longitudinal event pipeline, subcortical sMRI adapter, pure-agentic Option A deliberation engine, PyTorch Longitudinal Transformer baseline, evaluation scripts, and technical report. This work uses data from the Alzheimer's Disease Neuroimaging Initiative (ADNI) and builds on FreeSurfer \citep{fischl2012freesurfer}, PyTorch, \texttt{scikit-learn}, Ollama, \texttt{Qwen3} \citep{qwen3_2025}, and \texttt{Gemma~3} \citep{gemma3_2025}.
+Mahdi Moghaddami and Brett Piggott jointly designed the study, implemented the workflow and baselines, conducted the evaluation, and wrote the report. This study uses ADNI data, FreeSurfer measurements, PyTorch, scikit-learn, and Ollama. The repository provides data-access instructions, experiment commands, model digests, anonymized metrics, and representative execution traces.
 
 \setlength{\bibsep}{0pt}
+\balance
+\begingroup
+\interlinepenalty=10000
 \bibliography{references}
+\endgroup
 \bibliographystyle{icml2027}
 
 \end{document}

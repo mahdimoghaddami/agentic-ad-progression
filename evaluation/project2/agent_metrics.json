@@ -4,8 +4,8 @@
   "variants": {
     "clinical_only_qwen3_8b": {
       "metrics": {
-        "accuracy": 0.7878787878787878,
-        "balanced_accuracy": 0.7718643012760659,
+        "accuracy": 0.7575757575757576,
+        "balanced_accuracy": 0.752256458138811,
         "confusion_matrix": [
           [
             5,
@@ -13,8 +13,8 @@
             0
           ],
           [
-            3,
-            14,
+            4,
+            13,
             0
           ],
           [
@@ -28,28 +28,28 @@
           "MCI",
           "AD"
         ],
-        "log_loss": 0.5878704048748536,
-        "macro_f1": 0.7805555555555556,
-        "mauc": 0.901143541462169,
+        "log_loss": 0.6498287938218807,
+        "macro_f1": 0.7549019607843137,
+        "mauc": 0.8427295063324475,
         "n": 33,
         "progression": {
-          "average_precision": 0.48376623376623373,
+          "average_precision": 0.46181596181596185,
           "episodes": 26,
-          "f1": 0.2857142857142857,
+          "f1": 0.0,
           "positives": 6,
-          "recall": 0.16666666666666666,
-          "roc_auc": 0.7166666666666666
+          "recall": 0.0,
+          "roc_auc": 0.7208333333333333
         },
         "recall": {
           "AD": 0.7777777777777778,
           "CN": 0.7142857142857143,
-          "MCI": 0.8235294117647058
+          "MCI": 0.7647058823529411
         },
         "subjects": 10
       },
       "subjects": [
         {
-          "elapsed_seconds": 185.329,
+          "elapsed_seconds": 227.091,
           "episodes": [
             {
               "forecast_day": "2019-02-11",
@@ -99,49 +99,49 @@
           ],
           "errors": {
             "planning_errors": 0,
-            "provider_errors": 1,
+            "provider_errors": 0,
             "tool_errors": 0
           },
           "expert_checks": 6,
           "expert_revisions_changed": 0,
-          "input_tokens": 112356,
-          "model_requests": 37,
-          "output_tokens": 7481,
+          "input_tokens": 124869,
+          "model_requests": 39,
+          "output_tokens": 8685,
           "patient": "subject_15",
-          "peer_messages": 11,
-          "provider_seconds": 153.1643626000041,
-          "short_response_retries": 0,
-          "tool_executions": 5
+          "peer_messages": 12,
+          "provider_seconds": 224.29744070000015,
+          "short_response_retries": 1,
+          "tool_executions": 6
         },
         {
-          "elapsed_seconds": 203.311,
+          "elapsed_seconds": 244.25,
           "episodes": [
             {
               "forecast_day": "2018-07-05",
               "issued_at": "2018-07-05",
-              "log_loss": 1.3862943611198906,
+              "log_loss": 1.8971199848858813,
               "outcome_day": "2018-07-13",
               "patient": "subject_19",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.25,
-                0.65,
-                0.1
+                0.15,
+                0.8,
+                0.05
               ],
               "truth": "CN"
             },
             {
               "forecast_day": "2019-07-10",
               "issued_at": "2019-07-10",
-              "log_loss": 0.4307829160924542,
+              "log_loss": 1.2039728043259361,
               "outcome_day": "2019-08-08",
               "patient": "subject_19",
-              "predicted": "MCI",
+              "predicted": "CN",
               "prior": "CN",
               "probabilities": [
-                0.25,
-                0.65,
+                0.6,
+                0.3,
                 0.1
               ],
               "truth": "MCI"
@@ -149,15 +149,15 @@
             {
               "forecast_day": "2021-04-16",
               "issued_at": "2021-04-16",
-              "log_loss": 1.3862943611198906,
+              "log_loss": 1.8971199848858813,
               "outcome_day": "2021-04-21",
               "patient": "subject_19",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.25,
-                0.65,
-                0.1
+                0.15,
+                0.8,
+                0.05
               ],
               "truth": "CN"
             }
@@ -167,62 +167,62 @@
             "provider_errors": 0,
             "tool_errors": 0
           },
-          "expert_checks": 3,
+          "expert_checks": 5,
           "expert_revisions_changed": 0,
-          "input_tokens": 131983,
-          "model_requests": 35,
-          "output_tokens": 10255,
+          "input_tokens": 131912,
+          "model_requests": 36,
+          "output_tokens": 9571,
           "patient": "subject_19",
-          "peer_messages": 9,
-          "provider_seconds": 201.95804259999568,
-          "short_response_retries": 1,
+          "peer_messages": 11,
+          "provider_seconds": 241.59855289998086,
+          "short_response_retries": 0,
           "tool_executions": 4
         },
         {
-          "elapsed_seconds": 156.989,
+          "elapsed_seconds": 171.006,
           "episodes": [
             {
               "forecast_day": "2020-01-23",
               "issued_at": "2020-01-23",
-              "log_loss": 0.35667494393873245,
+              "log_loss": 0.2231435513142097,
               "outcome_day": "2020-02-03",
               "patient": "subject_20",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.2,
-                0.7,
-                0.1
+                0.15,
+                0.8,
+                0.05
               ],
               "truth": "MCI"
             },
             {
               "forecast_day": "2021-05-20",
               "issued_at": "2021-05-20",
-              "log_loss": 0.35667494393873245,
+              "log_loss": 0.2231435513142097,
               "outcome_day": "2021-05-27",
               "patient": "subject_20",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.2,
-                0.7,
-                0.1
+                0.15,
+                0.8,
+                0.05
               ],
               "truth": "MCI"
             },
             {
               "forecast_day": "2022-05-18",
               "issued_at": "2022-05-18",
-              "log_loss": 0.35667494393873245,
+              "log_loss": 0.2231435513142097,
               "outcome_day": "2022-05-23",
               "patient": "subject_20",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.2,
-                0.7,
-                0.1
+                0.15,
+                0.8,
+                0.05
               ],
               "truth": "MCI"
             }
@@ -234,21 +234,21 @@
           },
           "expert_checks": 5,
           "expert_revisions_changed": 0,
-          "input_tokens": 113549,
-          "model_requests": 38,
-          "output_tokens": 8031,
+          "input_tokens": 112900,
+          "model_requests": 37,
+          "output_tokens": 8050,
           "patient": "subject_20",
           "peer_messages": 12,
-          "provider_seconds": 155.80661959998542,
-          "short_response_retries": 1,
-          "tool_executions": 4
+          "provider_seconds": 169.8922115000314,
+          "short_response_retries": 0,
+          "tool_executions": 6
         },
         {
-          "elapsed_seconds": 282.629,
+          "elapsed_seconds": 327.901,
           "episodes": [
             {
               "forecast_day": "2018-05-14",
-              "issued_at": "2018-04-19",
+              "issued_at": "2018-05-14",
               "log_loss": 0.05129329438755058,
               "outcome_day": "2018-05-21",
               "patient": "subject_26",
@@ -279,15 +279,15 @@
             {
               "forecast_day": "2024-09-03",
               "issued_at": "2024-09-03",
-              "log_loss": 1.8971199848858813,
+              "log_loss": 2.3025850929940455,
               "outcome_day": "2024-09-06",
               "patient": "subject_26",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
                 0.25,
-                0.6,
-                0.15
+                0.65,
+                0.1
               ],
               "truth": "AD"
             },
@@ -327,47 +327,47 @@
             "provider_errors": 0,
             "tool_errors": 0
           },
-          "expert_checks": 6,
+          "expert_checks": 5,
           "expert_revisions_changed": 0,
-          "input_tokens": 205623,
-          "model_requests": 60,
-          "output_tokens": 13967,
+          "input_tokens": 218748,
+          "model_requests": 63,
+          "output_tokens": 14456,
           "patient": "subject_26",
-          "peer_messages": 20,
-          "provider_seconds": 280.9375730000029,
+          "peer_messages": 19,
+          "provider_seconds": 326.2653556999794,
           "short_response_retries": 0,
-          "tool_executions": 10
+          "tool_executions": 9
         },
         {
-          "elapsed_seconds": 134.729,
+          "elapsed_seconds": 134.735,
           "episodes": [
             {
               "forecast_day": "2018-11-01",
               "issued_at": "2018-11-01",
-              "log_loss": 0.05129329438755058,
+              "log_loss": 0.2231435513142097,
               "outcome_day": "2019-03-07",
               "patient": "subject_31",
               "predicted": "AD",
               "prior": "AD",
               "probabilities": [
-                0.02,
-                0.03,
-                0.95
+                0.05,
+                0.15,
+                0.8
               ],
               "truth": "AD"
             },
             {
               "forecast_day": "2019-11-07",
               "issued_at": "2019-11-07",
-              "log_loss": 0.05129329438755058,
+              "log_loss": 0.2231435513142097,
               "outcome_day": "2020-01-13",
               "patient": "subject_31",
               "predicted": "AD",
               "prior": "AD",
               "probabilities": [
-                0.02,
-                0.03,
-                0.95
+                0.05,
+                0.15,
+                0.8
               ],
               "truth": "AD"
             }
@@ -379,29 +379,29 @@
           },
           "expert_checks": 4,
           "expert_revisions_changed": 0,
-          "input_tokens": 80881,
-          "model_requests": 28,
-          "output_tokens": 6461,
+          "input_tokens": 72759,
+          "model_requests": 26,
+          "output_tokens": 5712,
           "patient": "subject_31",
           "peer_messages": 8,
-          "provider_seconds": 133.8699953000032,
+          "provider_seconds": 133.84698720000597,
           "short_response_retries": 0,
-          "tool_executions": 4
+          "tool_executions": 3
         },
         {
-          "elapsed_seconds": 200.521,
+          "elapsed_seconds": 220.706,
           "episodes": [
             {
               "forecast_day": "2015-11-23",
-              "issued_at": "2015-11-19",
-              "log_loss": 0.4307829160924542,
+              "issued_at": "2015-11-23",
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2015-11-25",
               "patient": "subject_39",
               "predicted": "CN",
               "prior": "CN",
               "probabilities": [
-                0.65,
-                0.25,
+                0.6,
+                0.3,
                 0.1
               ],
               "truth": "CN"
@@ -409,14 +409,14 @@
             {
               "forecast_day": "2018-05-31",
               "issued_at": "2018-05-31",
-              "log_loss": 0.4307829160924542,
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2018-06-14",
               "patient": "subject_39",
               "predicted": "CN",
               "prior": "CN",
               "probabilities": [
-                0.65,
-                0.25,
+                0.6,
+                0.3,
                 0.1
               ],
               "truth": "CN"
@@ -424,14 +424,14 @@
             {
               "forecast_day": "2018-06-14",
               "issued_at": "2018-06-14",
-              "log_loss": 0.4307829160924542,
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2019-06-17",
               "patient": "subject_39",
               "predicted": "CN",
               "prior": "CN",
               "probabilities": [
-                0.65,
-                0.25,
+                0.6,
+                0.3,
                 0.1
               ],
               "truth": "CN"
@@ -439,106 +439,106 @@
             {
               "forecast_day": "2020-10-19",
               "issued_at": "2020-10-19",
-              "log_loss": 1.3862943611198906,
+              "log_loss": 0.916290731874155,
               "outcome_day": "2020-10-20",
               "patient": "subject_39",
               "predicted": "CN",
               "prior": "CN",
               "probabilities": [
-                0.65,
-                0.25,
-                0.1
+                0.4,
+                0.4,
+                0.2
               ],
               "truth": "MCI"
             }
           ],
           "errors": {
             "planning_errors": 0,
-            "provider_errors": 4,
+            "provider_errors": 3,
             "tool_errors": 0
           },
-          "expert_checks": 1,
-          "expert_revisions_changed": 1,
-          "input_tokens": 148992,
+          "expert_checks": 0,
+          "expert_revisions_changed": 0,
+          "input_tokens": 151660,
           "model_requests": 44,
-          "output_tokens": 8494,
+          "output_tokens": 8377,
           "patient": "subject_39",
-          "peer_messages": 7,
-          "provider_seconds": 176.76137419999577,
+          "peer_messages": 6,
+          "provider_seconds": 202.74322400001256,
           "short_response_retries": 0,
-          "tool_executions": 8
+          "tool_executions": 7
         },
         {
-          "elapsed_seconds": 211.74,
+          "elapsed_seconds": 200.875,
           "episodes": [
             {
               "forecast_day": "2020-02-19",
               "issued_at": "2020-02-19",
-              "log_loss": 0.2231435513142097,
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2020-06-22",
               "patient": "subject_48",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.15,
-                0.8,
-                0.05
+                0.25,
+                0.6,
+                0.15
               ],
               "truth": "MCI"
             },
             {
               "forecast_day": "2021-02-11",
               "issued_at": "2021-02-11",
-              "log_loss": 0.2231435513142097,
+              "log_loss": 0.4307829160924542,
               "outcome_day": "2021-03-15",
               "patient": "subject_48",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.15,
-                0.8,
-                0.05
+                0.2,
+                0.65,
+                0.15
               ],
               "truth": "MCI"
             },
             {
               "forecast_day": "2022-02-23",
               "issued_at": "2022-02-23",
-              "log_loss": 2.995732273553991,
+              "log_loss": 1.8971199848858813,
               "outcome_day": "2022-03-21",
               "patient": "subject_48",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.15,
-                0.8,
-                0.05
+                0.2,
+                0.65,
+                0.15
               ],
               "truth": "AD"
             }
           ],
           "errors": {
             "planning_errors": 0,
-            "provider_errors": 1,
+            "provider_errors": 0,
             "tool_errors": 0
           },
           "expert_checks": 6,
           "expert_revisions_changed": 0,
-          "input_tokens": 108903,
-          "model_requests": 36,
-          "output_tokens": 8668,
+          "input_tokens": 106748,
+          "model_requests": 35,
+          "output_tokens": 8530,
           "patient": "subject_48",
-          "peer_messages": 11,
-          "provider_seconds": 177.1396150000146,
-          "short_response_retries": 1,
-          "tool_executions": 5
+          "peer_messages": 12,
+          "provider_seconds": 199.72993850000057,
+          "short_response_retries": 0,
+          "tool_executions": 4
         },
         {
-          "elapsed_seconds": 252.495,
+          "elapsed_seconds": 248.051,
           "episodes": [
             {
               "forecast_day": "2017-11-15",
-              "issued_at": "2017-10-30",
+              "issued_at": "2017-11-15",
               "log_loss": 0.05129329438755058,
               "outcome_day": "2017-11-27",
               "patient": "subject_50",
@@ -602,61 +602,61 @@
             "provider_errors": 0,
             "tool_errors": 0
           },
-          "expert_checks": 7,
+          "expert_checks": 2,
           "expert_revisions_changed": 0,
-          "input_tokens": 177730,
-          "model_requests": 51,
-          "output_tokens": 12696,
+          "input_tokens": 160657,
+          "model_requests": 47,
+          "output_tokens": 11195,
           "patient": "subject_50",
           "peer_messages": 16,
-          "provider_seconds": 250.96527040000365,
-          "short_response_retries": 1,
-          "tool_executions": 8
+          "provider_seconds": 246.53895679998823,
+          "short_response_retries": 0,
+          "tool_executions": 7
         },
         {
-          "elapsed_seconds": 204.895,
+          "elapsed_seconds": 207.048,
           "episodes": [
             {
               "forecast_day": "2017-09-05",
               "issued_at": "2017-09-05",
-              "log_loss": 0.4307829160924542,
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2017-09-26",
               "patient": "subject_53",
               "predicted": "CN",
               "prior": "CN",
               "probabilities": [
-                0.65,
-                0.25,
+                0.6,
+                0.3,
                 0.1
               ],
               "truth": "CN"
             },
             {
               "forecast_day": "2019-01-14",
-              "issued_at": "2019-01-10",
-              "log_loss": 1.3862943611198906,
+              "issued_at": "2019-01-14",
+              "log_loss": 1.2039728043259361,
               "outcome_day": "2019-01-17",
               "patient": "subject_53",
               "predicted": "CN",
               "prior": "CN",
               "probabilities": [
-                0.65,
-                0.25,
+                0.6,
+                0.3,
                 0.1
               ],
               "truth": "MCI"
             },
             {
               "forecast_day": "2019-09-11",
-              "issued_at": "2019-09-09",
-              "log_loss": 0.5978370007556204,
+              "issued_at": "2019-09-11",
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2020-09-22",
               "patient": "subject_53",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.35,
-                0.55,
+                0.3,
+                0.6,
                 0.1
               ],
               "truth": "MCI"
@@ -664,65 +664,65 @@
           ],
           "errors": {
             "planning_errors": 0,
-            "provider_errors": 0,
+            "provider_errors": 1,
             "tool_errors": 0
           },
           "expert_checks": 5,
           "expert_revisions_changed": 0,
-          "input_tokens": 122064,
-          "model_requests": 37,
-          "output_tokens": 10234,
+          "input_tokens": 106264,
+          "model_requests": 36,
+          "output_tokens": 7423,
           "patient": "subject_53",
-          "peer_messages": 16,
-          "provider_seconds": 203.69782610001494,
-          "short_response_retries": 1,
-          "tool_executions": 5
+          "peer_messages": 11,
+          "provider_seconds": 172.72179389998928,
+          "short_response_retries": 0,
+          "tool_executions": 6
         },
         {
-          "elapsed_seconds": 153.726,
+          "elapsed_seconds": 123.868,
           "episodes": [
             {
               "forecast_day": "2018-09-25",
               "issued_at": "2018-09-25",
-              "log_loss": 0.2231435513142097,
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2018-09-26",
               "patient": "subject_54",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.15,
-                0.8,
-                0.05
+                0.25,
+                0.6,
+                0.15
               ],
               "truth": "MCI"
             },
             {
               "forecast_day": "2019-10-04",
-              "issued_at": "2019-10-03",
-              "log_loss": 0.2231435513142097,
+              "issued_at": "2019-10-04",
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2019-10-09",
               "patient": "subject_54",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.15,
-                0.8,
-                0.05
+                0.25,
+                0.6,
+                0.15
               ],
               "truth": "MCI"
             },
             {
               "forecast_day": "2021-10-06",
               "issued_at": "2021-10-06",
-              "log_loss": 0.16251892949777494,
+              "log_loss": 0.5108256237659907,
               "outcome_day": "2021-11-08",
               "patient": "subject_54",
               "predicted": "MCI",
               "prior": "MCI",
               "probabilities": [
-                0.1,
-                0.85,
-                0.05
+                0.25,
+                0.6,
+                0.15
               ],
               "truth": "MCI"
             }
@@ -732,34 +732,34 @@
             "provider_errors": 0,
             "tool_errors": 0
           },
-          "expert_checks": 5,
+          "expert_checks": 6,
           "expert_revisions_changed": 0,
-          "input_tokens": 118332,
-          "model_requests": 38,
-          "output_tokens": 9589,
+          "input_tokens": 99262,
+          "model_requests": 34,
+          "output_tokens": 7435,
           "patient": "subject_54",
           "peer_messages": 12,
-          "provider_seconds": 152.51908650001133,
+          "provider_seconds": 122.68692459999147,
           "short_response_retries": 0,
           "tool_executions": 5
         }
       ],
       "workflow": {
         "cases_with_elapsed_timing": 10,
-        "elapsed_seconds": 1986.364,
-        "expert_checks": 48,
-        "expert_revisions_changed": 1,
-        "input_tokens": 1320413,
-        "model_requests": 404,
-        "output_tokens": 95876,
-        "peer_messages": 122,
+        "elapsed_seconds": 2105.531,
+        "expert_checks": 44,
+        "expert_revisions_changed": 0,
+        "input_tokens": 1285779,
+        "model_requests": 397,
+        "output_tokens": 89434,
+        "peer_messages": 119,
         "planning_errors": 0,
-        "provider_errors": 6,
-        "provider_seconds": 1886.8197653000316,
-        "short_response_retries": 5,
+        "provider_errors": 4,
+        "provider_seconds": 2040.32138579998,
+        "short_response_retries": 1,
         "subjects": 10,
         "tool_errors": 0,
-        "tool_executions": 58
+        "tool_executions": 57
       }
     },
     "multi_agent_gemma3_12b": {

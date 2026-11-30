@@ -15,10 +15,24 @@
   "package_sha256": "b54643109acf38942c8ea2e63a9b6a1cfe5f949ab7647b0f16e586b843d6f6ef",
   "provider": {
     "models": {
-      "gemma3:12b": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3"
+      "gemma3:12b": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3",
+      "qwen3:8b": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41"
     },
     "provider": "ollama",
     "version": "0.40.19"
   },
-  "runner_sha256": "7bdb6123863413bc58abe6e65dd0395e28f84bd29babbf2f174b1ba9af8b7a2c"
+  "runner_sha256": "7bdb6123863413bc58abe6e65dd0395e28f84bd29babbf2f174b1ba9af8b7a2c",
+  "variant_provenance": {
+    "clinical_only_qwen3_8b": {
+      "package_sha256": "ee69aeab5d2b30dc7a7d08b324629a37c9a6bfc944a6fa0c92aca7a2244fccb2",
+      "provider": {
+        "models": {
+          "qwen3:8b": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41"
+        },
+        "provider": "ollama",
+        "version": "0.40.19"
+      },
+      "runner_sha256": "d9ed9991f24e386a8753558a1c3e1cb07f7db539cdf08f19f17e41831f22a8ce"
+    }
+  }
 }

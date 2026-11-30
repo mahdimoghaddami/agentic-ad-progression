@@ -54,9 +54,9 @@ ollama serve
 .\.venv\Scripts\python.exe scripts/run_project2_transformer.py --data data --out runs/project2_transformer
 
 # 3. Quick 1-subject Ollama smoke check (qwen3:8b)
-.\.venv\Scripts\python.exe scripts/run_project2_agents.py --baseline-run runs/project2_transformer --out runs/project2_agents_real --base-url http://127.0.0.1:11436 --smoke
+.\.venv\Scripts\python.exe scripts/run_project2_agents.py --baseline-run runs/project2_transformer --out runs/project2_agents_smoke --base-url http://127.0.0.1:11436 --smoke
 
-# 4. Run main multi-agent system + 3 ablations across the 10 stratified real ADNI test subjects
+# 4. Run the four configurations across the 10 selected participants in a fresh output directory
 .\.venv\Scripts\python.exe scripts/run_project2_agents.py --baseline-run runs/project2_transformer --out runs/project2_agents_real --base-url http://127.0.0.1:11436 --variant multi_agent_qwen3_8b --workers 2
 .\.venv\Scripts\python.exe scripts/run_project2_agents.py --baseline-run runs/project2_transformer --out runs/project2_agents_real --base-url http://127.0.0.1:11436 --variant single_agent_qwen3_8b --workers 2
 .\.venv\Scripts\python.exe scripts/run_project2_agents.py --baseline-run runs/project2_transformer --out runs/project2_agents_real --base-url http://127.0.0.1:11436 --variant clinical_only_qwen3_8b --workers 2
@@ -70,11 +70,11 @@ ollama serve
 
 - **Cohort & causality:** Intersect 9 allowlisted ADNI clinical tables with `dti_all_events.jsonl`, `fc_schaefer_events.jsonl`, and `smri_events.jsonl` (with `freesurfer_subcortical_14.csv`). Exclude participants with unconfirmed-AD dementia or duplicate same-day diagnoses. Require a prior diagnosis and at least one earlier observation from all four modalities before an episode's target day (`278` participants, `1,243` eligible episodes). Split participants 60/20/20 (`seed=77`: `167` train / `56` validation / `55` test). Build CN reference norms strictly from training participants (`167` subjects).
 - **Temporal Transformer baseline (`LongitudinalTransformer`):** Processes strictly past-only chronological visit sequences (`build_episode_sequences`, emitting sequence steps only on dates with a diagnosis or active-modality event) with `GroupedBranch` features, per-modality presence flags, continuous time-gap MLP encodings, causal attention masking, early stopping on validation log loss, and validation temperature scaling. Evaluated on both the full 55-subject test split (`258` episodes) and the stratified 10-subject subset (`33` episodes).
-- **Stratified 10-subject multi-date agent benchmark:** `select_agent_subset` deterministically picks 5 progressor and 5 non-progressor multi-visit held-out test subjects (`>=2` eligible episodes each, preferring shortest eligible timelines by date-batch count to bound GPU replay time; `33` repeated episodes, `6` progressions, `99` date batches). `forecast_days` invokes the full panel at each subject's latest eligible pre-outcome cutoff (note that disabling imaging branches in `clinical_only_qwen3_8b` moves `issued_at` 1–25 days earlier on 6/33 episodes where imaging-only dates intervened). All intermediate events are still revealed chronologically and post-diagnosis reflection runs on every resolved episode.
+- **Stratified 10-subject multi-date agent benchmark:** `select_agent_subset` deterministically picks 5 progressor and 5 non-progressor multi-visit held-out test subjects (`>=2` eligible episodes each, preferring the shortest timelines by date-batch count). The subset contains 33 episodes and 6 worsening transitions. `forecast_days` schedules all configurations on the same pre-outcome cutoff for each episode. On a scheduled cutoff without a clinical event, the clinical-only panel forecasts from its revealed clinical history. Enabled intermediate events are revealed chronologically and post-diagnosis reflection follows scoring.
 - **Main system & three ablations (`temperature=0`, `seed=77`):**
   1. **Main (`multi_agent_qwen3_8b`):** `qwen3:8b` (`think=false`), 4 modalities, 4 specialists (`neurologist`, `neuropsychologist`, `radiologist`, `imaging_technologist`), `peer_rounds=1`, `expert_checks=1`, `planning.max_steps=2`, `memory=true`, `reflection=true`.
   2. **Ablation 1 (`single_agent_qwen3_8b`):** Lead-only (`experts={}`, `peer_rounds=0`) with `lead_all_tools=true` providing identical deterministic tool briefs and planning tools across all 4 modalities.
   3. **Ablation 2 (`clinical_only_qwen3_8b`):** Multi-agent workflow restricted to `clinical` modality (`neurologist` + `neuropsychologist`).
   4. **Ablation 3 (`multi_agent_gemma3_12b`):** Identical 4-modality multi-agent workflow using `gemma3:12b` (`think` omitted).
 
-See [evaluation/project2/README.md](../../evaluation/project2/README.md) for the complete results tables.
+See [the benchmark results](../evaluation/project2/README.md) for the complete results tables.
