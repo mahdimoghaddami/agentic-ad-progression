@@ -29,20 +29,20 @@ class ModelSelectionTests(unittest.TestCase):
              patch('agentic_ad.engine.replay', return_value={}) as replay, contextlib.redirect_stdout(io.StringIO()):
             main()
         config = replay.call_args.args[1]
-        self.assertEqual(config['provider']['options']['model'], 'qwen3:4b')
+        self.assertEqual(config['provider']['options']['model'], 'qwen3:8b')
         self.assertIs(config['provider']['options']['think'], False)
         self.assertEqual(config['planning']['max_steps'], 4)
 
-    def test_summary_exposes_stops_and_reviews(self):
+    def test_summary_exposes_stops(self):
         config = config_default('mock')
         config['planning'] = {'enabled': True, 'mode': 'rules', 'max_steps': 2}
         with tempfile.TemporaryDirectory() as temp:
             result = replay(scenario('changing'), config, Path(temp)/'run.sqlite')
         self.assertEqual(result['planning_stops'], {'rule_stop': 3})
-        self.assertEqual(result['review_forecasts'], 2)
+        self.assertEqual(result['forecasts'], 3)
 
     def test_thinking_toggle_only_sent_when_configured(self):
-        report = {'summary':'ok', 'evidence_ids':[], 'concerns':[], 'request_review':False}
+        report = {'summary':'ok', 'evidence_ids':[], 'concerns':[]}
         for setting in (None, False, True):
             with patch('agentic_ad.providers.post', return_value={'message':{'content':json.dumps(report)}}) as call:
                 OllamaProvider(think=setting).report('lead', {'evidence':[]})

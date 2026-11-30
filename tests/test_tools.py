@@ -32,7 +32,7 @@ class ToolContractTests(unittest.TestCase):
             kw = {"target": "Hippocampus_L"} if name == "inspect_region" else {}
             start = time.perf_counter(); r = run(name, **kw)
             self.assertLess(time.perf_counter() - start, 0.5, name)
-            self.assertIn(r["signal"], T.SIGNALS); self.assertIs(type(r["request_review"]), bool)
+            self.assertIn(r["signal"], T.SIGNALS)
             self.assertTrue(set(r["evidence_ids"]) <= ids, name)
             self.assertEqual(r["salience"], len(r["findings"]))
     def test_tools_enforce_cutoff_and_patient(self):
@@ -93,11 +93,11 @@ class HeldOutFalsePositiveTests(unittest.TestCase):
 
 class QualityTests(unittest.TestCase):
     def test_focal_extremes_are_not_qc_failure_but_diffuse_offset_is(self):
-        self.assertFalse(run("dti_quality")["request_review"])
+        self.assertFalse(run("dti_quality")["qc_issue"])
         hist, cutoff = history("synth-000"); last = [e for e in hist if e.modality == "dti"][-1]
         bad = Event(**{**last.dictionary(), "values": {k: v + .15 if k.endswith(".FA") else v for k, v in last.values.items()}})
         hist = [bad if e is last else e for e in hist]
-        self.assertTrue(T.DtiQuality().run(hist, "synth-000", cutoff, T.ToolContext(norms=NORMS))["request_review"])
+        self.assertTrue(T.DtiQuality().run(hist, "synth-000", cutoff, T.ToolContext(norms=NORMS))["qc_issue"])
     def test_audit_looks_at_latest_scan_not_every_old_scan(self):
         old = Event("p", "d0", "2018-01-01", "2018-01-01", "dti", "derived_dti", {"qc.tract_available": 0}, "s")
         new = Event("p", "d1", "2020-01-01", "2020-01-01", "dti", "derived_dti", {"qc.tract_available": 1}, "s")

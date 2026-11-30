@@ -35,10 +35,10 @@ def export_trace(run, output):
     (output/"trace.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     with (output/"timeline.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["patient", "day", "new_evidence", "tool_actions", "expert_checks", "stop_reason", "scored", "abstained", "p_CN", "p_MCI", "p_AD"])
+        writer.writerow(["patient", "day", "new_evidence", "tool_actions", "expert_checks", "stop_reason", "scored", "predicted", "p_CN", "p_MCI", "p_AD"])
         for b in result["batches"]:
             f = b.get("forecast", {})
             writer.writerow([b["patient"], b["day"], ";".join(b["evidence"]), ";".join(t["action"] for t in b["tools"]), ";".join(b["expert_checks"]),
-                             b.get("stop_reason", "disabled"), b["scored"], f.get("abstained"), *f.get("probabilities", [None]*3)])
+                             b.get("stop_reason", "disabled"), b["scored"], f.get("predicted"), *f.get("probabilities", [None]*3)])
     return {"complete": result["complete"], "batches": len(batches), "trace": str(output/"trace.json"),
             "timeline": str(output/"timeline.csv")}

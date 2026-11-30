@@ -23,10 +23,14 @@ class Scripted:
         want = self.wants.get(role, "none") if not results and context["stage"] == "independent" else "none"
         msgs = [{"to": m[0], "kind": m[1], "text": "check this", "evidence_ids": ids} for m in self.messages.get(role, [])] \
             if context["stage"] == "independent" else []
-        return {"summary": f"{role} {context['stage']}", "evidence_ids": ids, "concerns": [], "request_review": False,
-                "stance": self.stances.get(role, "stable") if not results else "progressing", "confidence": "high",
-                "revision": "initial", "what_changed": "tool" if results else "",
-                "next_check": {"tool": want, "target": ""}, "peer_messages": msgs}, {"seconds": 0}
+        out = {"summary": f"{role} {context['stage']}", "evidence_ids": ids, "concerns": [],
+               "stance": self.stances.get(role, "stable") if not results else "progressing", "confidence": "high",
+               "revision": "initial", "what_changed": "tool" if results else "",
+               "next_check": {"tool": want, "target": ""}, "peer_messages": msgs}
+        if context.get("predict_diagnosis"):
+            out["predicted_diagnosis"] = "CN"
+            out["probabilities"] = {"CN": 0.7, "MCI": 0.2, "AD": 0.1}
+        return out, {"seconds": 0}
     def plan(self, context, schema): return {"action": "stop", "reason": "x", "evidence_ids": []}, {}
 
 def config(**over):
@@ -69,13 +73,11 @@ class ExpertLoopTests(unittest.TestCase):
     def test_message_to_unknown_role_is_dropped(self):
         result, rows = self.run_case(config(options={"messages": {"neurologist": [("ghost", "share")]}}))
         self.assertEqual(result["provider_errors"], 0); self.assertFalse(any(r["kind"] == "peer_message" for r in rows))
-    def test_stance_disagreement_forces_review_unless_disabled(self):
+    def test_stance_disagreement_is_logged_in_validation_flags(self):
         opts = {"stances": {"neurologist": "progressing", "neuropsychologist": "stable"}}
         _, rows = self.run_case(config(options=opts))
         first = next(r["payload"] for r in rows if r["kind"] == "forecast")
-        self.assertTrue(first["abstained"]); self.assertIn("Unresolved specialist disagreement", first["validation_flags"])
-        _, rows = self.run_case(config(options=opts, conflicts={"review": False}))
-        self.assertFalse(next(r["payload"] for r in rows if r["kind"] == "forecast")["abstained"])
+        self.assertIn("Specialist disagreement", first["validation_flags"])
     def test_scorecard_logged_before_diagnosis_is_revealed(self):
         _, rows = self.run_case(config())
         card = next(r for r in rows if r["kind"] == "expert_scorecard")
@@ -112,5 +114,22 @@ class RealisticScaleTests(unittest.TestCase):
             self.assertLess(max(len(json.dumps(c[2])) for c in CALLS), 24000)
             with self.assertRaises(ValueError):
                 replay([e for e in events if e.patient == "synth-001"], cfg, Path(temp) / "b.sqlite")
+
+    def test_lead_all_tools_gives_single_agent_full_deterministic_briefs(self):
+        from agentic_ad.experts import Toolbox
+        cfg = config_default()
+        cfg["branches"]["smri"] = {"plugin": "agentic_ad.predictors:NumericBranch", "enabled": True}
+        cfg["branches"]["fc"] = {"plugin": "agentic_ad.predictors:NumericBranch", "enabled": True}
+        cfg["experts"] = {}
+        cfg["lead_all_tools"] = True
+        tb = Toolbox(cfg)
+        briefs = tb.brief_names("lead")
+        for expected in ("diagnosis_history", "cognitive_profile", "cognitive_trajectory",
+                         "structural_atrophy", "dti_regional_profile", "dti_quality",
+                         "fc_summary", "temporal_alignment", "cross_modality_concordance"):
+            self.assertIn(expected, briefs)
+        ptools = tb.planning_tools(has_predictor=False)
+        self.assertIn("structural_atrophy", ptools)
+        self.assertNotIn("model_drivers", ptools)
 
 if __name__ == "__main__": unittest.main()

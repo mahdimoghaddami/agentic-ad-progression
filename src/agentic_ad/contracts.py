@@ -61,14 +61,13 @@ REPORT_SCHEMA = {
         "summary": {"type": "string"},
         "evidence_ids": {"type": "array", "items": {"type": "string"}},
         "concerns": {"type": "array", "items": {"type": "string"}},
-        "request_review": {"type": "boolean"}
-    }, "required": ["summary", "evidence_ids", "concerns", "request_review"]
+    }, "required": ["summary", "evidence_ids", "concerns"]
 }
 
 def validate_report(report, allowed):
     if set(report) != set(REPORT_SCHEMA["required"]):
         raise ValueError("Report schema mismatch")
-    if not isinstance(report["summary"], str) or type(report["request_review"]) is not bool:
+    if not isinstance(report["summary"], str):
         raise ValueError("Report types invalid")
     for key in ("evidence_ids", "concerns"):
         if not isinstance(report[key], list) or not all(isinstance(v, str) for v in report[key]):
@@ -84,7 +83,7 @@ def check_history(history, patient, cutoff):
 
 # ---- Expert/lead report contract v2 -------------------------------------------------------
 # Adds a qualitative stance (NOT a probability), a revision marker, one requested follow-up
-# check and addressed peer messages. Version-1 reports (four fields) are still accepted and
+# check and addressed peer messages. Version-1 reports (three fields) are still accepted and
 # filled with neutral defaults, so older providers and tests keep working.
 STANCES = ("stable", "progressing", "improving", "insufficient")   # relative to the latest revealed diagnosis
 CONFIDENCE = ("low", "medium", "high")
@@ -92,8 +91,9 @@ REVISIONS = ("initial", "unchanged", "strengthened", "weakened", "reversed")
 MESSAGE_KINDS = ("share", "challenge", "request_recheck")
 V2_DEFAULTS = {"stance": "insufficient", "confidence": "low", "revision": "initial", "what_changed": "",
                "next_check": {"tool": "none", "target": ""}, "peer_messages": []}
+PREDICTION_FIELDS = ("predicted_diagnosis", "probabilities")
 
-def report_schema(checks=(), peers=(), check_targets=None, findings=()):
+def report_schema(checks=(), peers=(), check_targets=None, findings=(), predict_diagnosis=False):
     """JSON schema for structured output; tool and recipient enums come from the caller's context."""
     props = dict(REPORT_SCHEMA["properties"])
     props.update({
@@ -120,15 +120,27 @@ def report_schema(checks=(), peers=(), check_targets=None, findings=()):
                            "evidence_ids": {"type": "array", "minItems": 1, "items": {"type": "string"}}},
             "required": ["key", "value", "evidence_ids"],
         }}
+    if predict_diagnosis:
+        props["predicted_diagnosis"] = {"type": "string", "enum": list(CLASSES)}
+        props["probabilities"] = {
+            "type": "object", "additionalProperties": False,
+            "properties": {c: {"type": "number"} for c in CLASSES},
+            "required": list(CLASSES),
+        }
     return {"type": "object", "additionalProperties": False, "properties": props, "required": list(props)}
 
-def normalize_report(report, allowed, checks=None, peers=None, sender=None, findings=()):
+def normalize_report(report, allowed, checks=None, peers=None, sender=None, findings=(), predict_diagnosis=False):
     """Validate a v1 or v2 report. Unknown evidence IDs raise; unusable follow-up requests are
     dropped with a visible concern instead of discarding an otherwise valid assessment."""
     if not isinstance(report, dict): raise ValueError("Report must be an object")
     claims = report.get("findings", [])
-    if findings:
-        report = {key: val for key, val in report.items() if key != "findings"}
+    pred_dx = report.get("predicted_diagnosis")
+    pred_probs = report.get("probabilities")
+    skip_keys = set()
+    if findings: skip_keys.add("findings")
+    if predict_diagnosis: skip_keys.update(PREDICTION_FIELDS)
+    if skip_keys:
+        report = {key: val for key, val in report.items() if key not in skip_keys}
     base_keys = set(REPORT_SCHEMA["required"])
     if not base_keys <= set(report) or not set(report) <= base_keys | set(V2_DEFAULTS):
         raise ValueError("Report schema mismatch")
@@ -172,4 +184,19 @@ def normalize_report(report, allowed, checks=None, peers=None, sender=None, find
                 raise ValueError("Structured finding cites unknown/future evidence")
             seen.add(claim["key"])
         out["findings"] = claims
+    if predict_diagnosis:
+        if pred_dx not in CLASSES:
+            raise ValueError("Invalid predicted_diagnosis")
+        if not isinstance(pred_probs, dict) or set(pred_probs) != set(CLASSES):
+            raise ValueError("Invalid probabilities schema")
+        raw = [pred_probs[c] for c in CLASSES]
+        if any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in raw):
+            raise ValueError("Invalid probability values")
+        total = sum(raw)
+        if total <= 0:
+            norm = {c: (0.8 if c == pred_dx else 0.1) for c in CLASSES}
+        else:
+            norm = {c: float(pred_probs[c]) / total for c in CLASSES}
+        out["predicted_diagnosis"] = pred_dx
+        out["probabilities"] = norm
     return out

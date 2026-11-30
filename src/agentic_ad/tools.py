@@ -5,8 +5,7 @@ Design rules
   model training, no network. Typical cost is milliseconds per call: scans are already
   reduced to AAL116 / FreeSurfer / FC summaries at import time.
 * Every result is a small dict: summary, findings (machine-written sentences with numbers),
-  signal (adverse | benign | indeterminate | unknown), warnings, evidence_ids and a boolean
-  request_review that is only set for data-quality problems, never for clinical findings.
+  signal (adverse | benign | indeterminate | unknown), warnings, and evidence_ids.
 * Thresholds marked HEURISTIC are screening conventions, not validated cut-offs. They are
   constants so they can be changed in one place and reported in a paper.
 """
@@ -84,7 +83,7 @@ class Tool:
                 numeric_ctx = copy.copy(ctx)
                 numeric_ctx.labels = {i: f"ROI_{i:03d}" for i in range(1, 117)}
                 out = self.compute(history, cutoff, numeric_ctx, target)
-                out.update(signal="unknown", request_review=False, findings=[], salience=0)
+                out.update(signal="unknown", findings=[], salience=0)
                 out["warnings"] = [*out.get("warnings", []), "unverified_aal_mapping: numeric index only"]
                 return out
             values = latest[0].values if latest else {}
@@ -93,11 +92,11 @@ class Tool:
                 xs = [v for k, v in values.items() if k.startswith("roi.") and k.endswith("." + scalar) and type(v) in (int, float)]
                 if xs: scalar_means[scalar] = sum(xs) / len(xs)
             return {"scalar_means": scalar_means, "summary": "Anatomical interpretation withheld: AAL116 index-to-name mapping is not verified.",
-                    "signal": "unknown", "findings": [], "salience": 0, "request_review": False,
+                    "signal": "unknown", "findings": [], "salience": 0,
                     "warnings": ["unverified_aal_mapping"], "evidence_ids": [e.evidence_id for e in latest]}
         out = self.compute(history, cutoff, ctx, target or None)
         out.setdefault("findings", []); out.setdefault("warnings", [])
-        out.setdefault("signal", "unknown"); out.setdefault("request_review", False)
+        out.setdefault("signal", "unknown")
         out["salience"] = len(out["findings"])
         out["evidence_ids"] = sorted(set(out.get("evidence_ids", [])))
         if out["signal"] not in SIGNALS: raise ValueError("Invalid tool signal")
@@ -256,8 +255,8 @@ class StructuralAtrophy(Tool):
         low = [{"schaefer_roi": i, "z": _r(z, 2)} for z, i in thick if z is not None and z <= -REGION_Z][:TOP_K]
         if low: findings.append(f"{len(low)} cortical parcels with thickness z <= -{REGION_Z:g} (Schaefer index only; no labels on file).")
         eul = norms.z("smri", "global.euler_number", vals.get("global.euler_number"))
-        review = eul is not None and eul <= -3.0
-        if review: warnings.append("FreeSurfer Euler number far below CN reference: possible poor surface reconstruction.")
+        if eul is not None and eul <= -3.0:
+            warnings.append("FreeSurfer Euler number far below CN reference: possible poor surface reconstruction.")
         if not norms.available: warnings.append("no_norms: values reported without deviation scoring")
         hip = adverse_z.get("hippocampus")
         n_adv = sum(v >= ADVERSE_Z for v in adverse_z.values())
@@ -268,7 +267,7 @@ class StructuralAtrophy(Tool):
         return {"summary": f"Structural MRI {e.observed_at}: {len(findings)} notable findings.", "measures": table,
                 "acquisition_metadata": {k: v for k, v in vals.items() if k in ("qc.scanner_manufacturer", "qc.scanner_model", "qc.protocol_phase", "qc.field_strength_t")},
                 "lowest_thickness_parcels": low, "findings": findings, "signal": signal, "warnings": warnings,
-                "request_review": review, "evidence_ids": ids}
+                "evidence_ids": ids}
 
 # ----------------------------------------------------------------------------- DTI
 def _adverse_group_scores(vals, norms, prefix, scalars, sign, groups, delta=None, days=None):
@@ -372,7 +371,7 @@ class DtiConnectivity(Tool):
         if not dti: return {"summary": "No DTI revealed.", "warnings": ["no_dti"], "evidence_ids": []}
         e = dti[-1]; vals = with_derived(e, ctx.labels); ids = [e.evidence_id]
         if not vals.get("qc.tract_available", 1):
-            return {"summary": "Tract data unavailable for the latest DTI scan.", "warnings": ["tract_unavailable"], "evidence_ids": ids, "request_review": True}
+            return {"summary": "Tract data unavailable for the latest DTI scan.", "warnings": ["tract_unavailable"], "evidence_ids": ids}
         if not ctx.norms.available: return {"summary": "Connectivity values present; no CN norms loaded.", "warnings": ["no_norms"], "evidence_ids": ids}
         groups, comp, findings = list(R.groups(ctx.labels)), {}, []
         for g in groups:
@@ -429,7 +428,7 @@ class DtiQuality(Tool):
         if lag > 0: findings.append(f"Scan became available {lag} days after acquisition.")
         return {"summary": "DTI quality: " + ("problems found." if review else "no hard failures."),
                 "regions_complete": present, "extreme_fraction": _r(extreme / total, 4) if total else None,
-                "findings": findings, "warnings": warnings, "request_review": review,
+                "findings": findings, "warnings": warnings, "qc_issue": review,
                 "signal": "unknown", "evidence_ids": [e.evidence_id]}
 
 class FcSummary(Tool):
@@ -459,7 +458,7 @@ class FcSummary(Tool):
         if not ctx.norms.available: warnings.append("no_norms: FC deviation not scored")
         return {"summary": f"FC {e.observed_at}: {'QC problem' if review else 'QC incomplete' if missing_qc else 'no configured QC threshold exceeded'}; {len(findings)} notable findings.",
                 "global": glob, "regional_amplitude": rows, "findings": findings, "warnings": warnings,
-                "request_review": review, "signal": "unknown", "evidence_ids": [e.evidence_id]}
+                "qc_issue": review, "signal": "unknown", "evidence_ids": [e.evidence_id]}
 
 # ----------------------------------------------------------------------------- cross-cutting
 class TemporalAlignment(Tool):

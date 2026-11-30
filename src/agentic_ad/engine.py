@@ -43,11 +43,14 @@ def replay(events, config, output):
     if config.get("planning", {}).get("mode", "llm") not in ("llm", "rules"):
         raise ValueError("Planning mode must be llm or rules")
     if len({(e.patient, e.evidence_id) for e in events}) != len(events): raise ValueError("Duplicate evidence")
-    if not config.get("allow_demo", False) and config["predictor"]["plugin"].endswith(":DemoPredictor"):
+    predictor_spec = config.get("predictor")
+    if predictor_spec and not config.get("allow_demo", False) and predictor_spec["plugin"].endswith(":DemoPredictor"):
         raise ValueError("Demo predictor requires allow_demo=true; never use it for research results")
     filtered = eligible_events(events, config)
     schedule = list(batches(filtered))  # Validate all same-day conflicts before any inference.
-    predictor = load_plugin(config["predictor"]["plugin"], **config["predictor"].get("options", {}))
+    predictor = load_plugin(predictor_spec["plugin"], **predictor_spec.get("options", {})) if predictor_spec else None
+    if predictor is None and not config.get("use_llm", True):
+        raise ValueError("Pure agentic mode requires use_llm=true or an explicit predictor")
     if hasattr(predictor, "artifact"):
         split = config.get("evaluation_split", "test")
         allowed = set(predictor.artifact["split"][split])
@@ -69,22 +72,22 @@ def replay(events, config, output):
     toolbox = Toolbox(config)
     max_checks = config.get("expert_checks", 0)
     skip_quiet = config.get("skip_quiet_updates", True)
-    conflicts_review = config.get("conflicts", {}).get("review", True)
+    predictor_hash = predictor.fingerprint if predictor is not None else "none"
+    predictor_status = predictor.status if predictor is not None else "AGENTIC_LLM_NEXT_DX"
     store = Store(output)
     store.add("run", "", "", {"config": config, "config_hash": digest(config),
               "source_hash": digest({p.name: p.read_text(encoding="utf-8") for p in Path(__file__).parent.glob("*.py")}),
               "events_hash": digest([e.dictionary() for e in events]),
-              "predictor_hash": predictor.fingerprint, "status": predictor.status, "norms_hash": norms.hash,
+              "predictor_hash": predictor_hash, "status": predictor_status, "norms_hash": norms.hash,
               "policy": "daily batches; score before entire diagnosis batch is revealed"})
     states = {}
     total_forecasts = total_scores = errors = 0
     planning_errors = tool_executions = 0
     expert_checks = expert_revisions = tool_errors = 0
     planning_stop_counts = defaultdict(int)
-    reviewed_forecasts = 0
     ROLE_STAGES = ("independent", "check", "recheck") + tuple(f"peer_{n}" for n in (1, 2))
 
-    def call(role, stage, s, patient, day, peers=None, outcome=None, tool_results=None, inbox=None, budget=0, active=()):
+    def call(role, stage, s, patient, day, peers=None, outcome=None, tool_results=None, inbox=None, budget=0, active=(), predict_diagnosis=False):
         nonlocal errors, expert_revisions
         history = s["history"]
         scope = config.get("experts", {}).get(role, {}).get("modalities")
@@ -106,7 +109,9 @@ def replay(events, config, output):
                    "tool_results": tool_results or [], "available_checks": checks, "check_targets": {n: allowed_targets[n] for n in checks}, "check_budget_left": budget,
                    "stance_history": [x for x in s["stance_log"].get(role, []) if config.get("memory", True) or x["day"] == day], "conflicts": s.get("conflicts", []),
                    "checks_already_run": [{"tool": t, "target": g} for t, g in sorted(ran)],
-                   "input_audit": {"warnings": audit.get("warnings", [])[:6], "request_review": audit.get("request_review")}}
+                   "input_audit": {"warnings": audit.get("warnings", [])[:6]}}
+        if predict_diagnosis:
+            context["predict_diagnosis"] = True
         findings = config.get("requested_findings", {}) if stage == "release" else {}
         if findings:
             context["requested_findings"] = findings
@@ -117,17 +122,22 @@ def replay(events, config, output):
             report, usage = provider.report(role, copy.deepcopy(context))
             # Peer reports may cite other modalities but all must have been revealed already.
             report = normalize_report(report, {e.evidence_id for e in history}, checks=set(checks),
-                                      peers=peer_roles, sender=role, findings=findings)
+                                      peers=peer_roles, sender=role, findings=findings,
+                                      predict_diagnosis=predict_diagnosis)
             if stage in ("independent", "release") and context["new_evidence_ids"] and "no new evidence" in report["summary"].lower():
                 report["concerns"].append("Evidence check: new records are present; the claim of no new evidence is unsupported.")
-                report["request_review"] = True
             ok = True
         except Exception as exc:
             errors += 1
-            report = {"summary": "Provider/report failure; review required.", "evidence_ids": [],
-                      "concerns": [f"{type(exc).__name__}: {str(exc)[:180]}"], "request_review": True,
+            report = {"summary": "Provider/report failure; fallback used.", "evidence_ids": [],
+                      "concerns": [f"{type(exc).__name__}: {str(exc)[:180]}"],
                       "stance": "insufficient", "confidence": "low", "revision": "initial", "what_changed": "",
                       "next_check": {"tool": "none", "target": ""}, "peer_messages": []}
+            if predict_diagnosis:
+                dxs = [e.values["diagnosis"] for e in history if e.kind == "diagnosis"]
+                fallback_dx = dxs[-1] if dxs else "CN"
+                report["predicted_diagnosis"] = fallback_dx
+                report["probabilities"] = {c: (0.8 if c == fallback_dx else 0.1) for c in CLASSES}
             usage, ok = {}, False
         report["issued_at"] = day
         store.add("message", patient, day, {"from": role, "to": "panel" if stage.startswith("peer") else "lead",
@@ -170,19 +180,18 @@ def replay(events, config, output):
                 tool_errors += 1; s["tool_flags"].append(f"{role}:{nc['tool']} failed")
                 store.add("expert_check_error", patient, day, {"role": role, "tool": nc["tool"], "target": nc["target"],
                           "error": f"{type(exc).__name__}: {str(exc)[:160]}"})
-                report = {**report, "request_review": True, "next_check": {"tool": "none", "target": ""},
+                report = {**report, "next_check": {"tool": "none", "target": ""},
                           "concerns": [*report["concerns"], f"Check {nc['tool']} failed."]}
                 break
             expert_checks += 1
             s.setdefault("episode_checks", defaultdict(int))[role] += 1
             store.add("expert_check", patient, day, {"role": role, "tool": nc["tool"], "target": nc["target"], "stage": stage, "result": res})
-            if res["request_review"]: s["tool_flags"].append(f"{role}:{nc['tool']} requested review")
             results.append({"tool": nc["tool"], "target": nc["target"], "result": compact(res)})
-            if skip_quiet and not res["salience"] and not res["warnings"] and not res["request_review"]:
+            if skip_quiet and not res["salience"] and not res["warnings"]:
                 # Nothing notable: skip the model call, keep the assessment, remember the check was quiet.
                 if config.get("memory", True):
                     s["memory"].setdefault(role, []).append({"day": day, "stage": "check_quiet", "summary": f"{nc['tool']}: {res['summary']}"[:200],
-                        "evidence_ids": res["evidence_ids"][:3], "concerns": [], "request_review": False})
+                        "evidence_ids": res["evidence_ids"][:3], "concerns": []})
                 store.add("expert_check_quiet", patient, day, {"role": role, "tool": nc["tool"]})
                 report = {**report, "next_check": {"tool": "none", "target": ""}}
                 break
@@ -204,10 +213,11 @@ def replay(events, config, output):
                 for index, forecast in enumerate(s["pending"]):
                     p = forecast["probabilities"]
                     truth = CLASSES.index(dx)
+                    predicted = forecast.get("predicted") or CLASSES[max(range(3), key=lambda j: p[j])]
                     score = {"forecast_id": forecast["id"], "episode": s["episode"], "truth": dx,
-                             "probabilities": p, "predicted": CLASSES[max(range(3), key=lambda j: p[j])],
+                             "probabilities": p, "predicted": predicted,
                              "primary": index == len(s["pending"])-1,
-                             "first": index == 0, "abstained": forecast["abstained"],
+                             "first": index == 0,
                              "issued_at": forecast["issued_at"], "previous_diagnosis": forecast["previous_diagnosis"],
                              "log_loss": -math.log(max(p[truth], 1e-12)),
                              "brier": sum((v-int(j == truth))**2 for j, v in enumerate(p))}
@@ -218,7 +228,7 @@ def replay(events, config, output):
                 for role, item in card.items(): item["checks_used"] = s.get("episode_checks", {}).get(role, 0)
                 s["episode_checks"] = defaultdict(int)
                 if card: store.add("expert_scorecard", patient, day, card)
-                outcome = {"diagnosis": dx, "scored_forecasts": [{k: sc[k] for k in ("forecast_id", "issued_at", "probabilities", "predicted", "abstained")}
+                outcome = {"diagnosis": dx, "scored_forecasts": [{k: sc[k] for k in ("forecast_id", "issued_at", "probabilities", "predicted")}
                                                                    for sc in outcome_scores], "scorecard": card}
                 s["pending"] = []
                 s["episode"] += 1
@@ -228,15 +238,19 @@ def replay(events, config, output):
                 store.add("reveal", patient, day, event.dictionary())
             s["input_audit"] = EvidenceAudit().run(s["history"], patient, day)
             store.add("input_audit", patient, day, s["input_audit"])
-            values = features(s["history"], day, branches)
-            p = probabilities(predictor.predict(values))
-            drivers = None
-            if hasattr(predictor, "explain"):
-                try: drivers = predictor.explain(values, s.get("last_values") if s["pending"] else None)
-                except Exception: drivers = None
-            s["last_values"] = values
-            s["model_output"] = {"probabilities": dict(zip(CLASSES, p)), "status": predictor.status, "drivers": drivers,
-                                 "evidence_ids": [e.evidence_id for e in s["history"]]}
+            if predictor is not None:
+                values = features(s["history"], day, branches)
+                p = probabilities(predictor.predict(values))
+                drivers = None
+                if hasattr(predictor, "explain"):
+                    try: drivers = predictor.explain(values, s.get("last_values") if s["pending"] else None)
+                    except Exception: drivers = None
+                s["last_values"] = values
+                s["model_output"] = {"probabilities": dict(zip(CLASSES, p)), "status": predictor.status, "drivers": drivers,
+                                     "evidence_ids": [e.evidence_id for e in s["history"]]}
+            else:
+                p, drivers = None, None
+                s["model_output"] = None
             ctx = ToolContext(norms, labels, s["model_output"], s["pending"][-1] if s["pending"] else None, atlas_verified=config.get("atlas_labels_verified", False))
             changed = {e.modality for e in batch}
             roles = [r for r, spec in config.get("experts", {}).items()
@@ -252,7 +266,6 @@ def replay(events, config, output):
                     for name, item in s["briefs"][role].items():
                         store.add("brief_tool", patient, day, {"role": role, "tool": name, "result": item})
                         if "error" not in item: s["briefs"][role][name] = compact(item)
-                        if item.get("request_review"): s["tool_flags"].append(f"{role}:{name} requested review")
                         if "error" in item: s["tool_flags"].append(f"{role}:{name} failed")
             if outcome and outcome["scored_forecasts"] and config.get("reflection", True) and config.get("use_llm", True):
                 for role in ["lead", *s["reports"]]:
@@ -281,7 +294,10 @@ def replay(events, config, output):
             if config.get("planning", {}).get("enabled", False) and config.get("use_llm", True):
                 planner = RulePlanner() if config["planning"].get("mode") == "rules" else provider
                 s["conflicts"] = stance_conflicts(s["reports"])
-                plan = replan(planner, config["planning"], s["history"], patient, day, s["reports"],
+                plan_cfg = dict(config["planning"])
+                if "tools" not in plan_cfg:
+                    plan_cfg["tools"] = toolbox.planning_tools(has_predictor=predictor is not None)
+                plan = replan(planner, plan_cfg, s["history"], patient, day, s["reports"],
                     s["memory"].get("lead", [])[-config.get("memory_reports", 6):] if config.get("memory", True) else [],
                     s.get("last_plan") if config.get("memory", True) else None,
                     lambda role, results: call(role, "recheck", s, patient, day, peers=s["reports"], tool_results=results, active=active),
@@ -294,37 +310,36 @@ def replay(events, config, output):
                 planning_stop_counts[plan["stop_reason"]] += 1
             s["conflicts"] = stance_conflicts(s["reports"]) + open_messages
             flags = []
-            if s["input_audit"]["request_review"]: flags.append("Input audit requires review")
-            if predictor.status.startswith("SYNTHETIC"): flags.append("Workflow-only predictor; not a clinical forecast")
-            if any(r["request_review"] for r in s["reports"].values()): flags.append("Unresolved specialist concerns")
-            if plan and plan["request_review"]: flags.append("Planning/tool checks require review")
+            if s["input_audit"]["has_warnings"]: flags.append("Input audit warnings")
+            if predictor is not None and predictor.status.startswith("SYNTHETIC"): flags.append("Workflow-only predictor; not a clinical forecast")
+            if any(r["concerns"] for r in s["reports"].values()): flags.append("Specialist concerns noted")
             disagreement = any(c["type"] == "stance_disagreement" for c in s["conflicts"])
-            if disagreement: flags.append("Unresolved specialist disagreement")
+            if disagreement: flags.append("Specialist disagreement")
             if any(c["type"] == "unanswered_message" for c in s["conflicts"]): flags.append("Unanswered peer challenge")
-            tool_review = bool(s["tool_flags"])
-            if tool_review: flags.append("Tool QC check requested review: " + "; ".join(sorted(set(s["tool_flags"]))[:3]))
-            store.add("validation", patient, day, {"flags": flags, "probability_check": "passed", "conflicts": s["conflicts"]})
+            if s["tool_flags"]: flags.append("Tool flags: " + "; ".join(sorted(set(s["tool_flags"]))[:3]))
+            store.add("validation", patient, day, {"flags": flags, "conflicts": s["conflicts"]})
             if config.get("use_llm", True):
                 lead = call("lead", "release", s, patient, day, peers={**s["reports"], "validation": flags},
-                            tool_results=plan["results"] if plan else [], inbox=lead_inbox, active=active)
+                            tool_results=plan["results"] if plan else [], inbox=lead_inbox, active=active,
+                            predict_diagnosis=(predictor is None))
             else:
-                lead = {"summary": "Fixed predictor output; no LLM.", "evidence_ids": [], "concerns": [], "request_review": False}
-            # Fixed lead release policy; validation flags cannot rewrite numeric predictions.
-            review = (lead["request_review"] or any(r["request_review"] for r in s["reports"].values())
-                      or bool(plan and plan["request_review"]) or s["input_audit"]["request_review"]
-                      or tool_review or bool(open_messages) or (disagreement and conflicts_review))
-            abstain = review or max(p) < config.get("minimum_probability", .0)
-            reviewed_forecasts += int(abstain)
+                lead = {"summary": "Fixed predictor output; no LLM.", "evidence_ids": [], "concerns": []}
+            if predictor is None:
+                p = probabilities([lead["probabilities"][c] for c in CLASSES])
+                predicted = lead["predicted_diagnosis"]
+            else:
+                predicted = CLASSES[max(range(3), key=lambda j: p[j])]
             dxs = [e.values["diagnosis"] for e in s["history"] if e.kind == "diagnosis"]
             previous = dxs[-1] if dxs else None
             progression = sum(p[CLASSES.index(previous)+1:]) if previous in ("CN", "MCI") else None
             forecast = {"id": f"{patient}:{day}:{s['episode']}", "issued_at": day, "episode": s["episode"],
-                        "probabilities": p, "previous_diagnosis": previous, "progression_probability": progression,
-                        "abstained": abstain, "lead_report": lead, "validation_flags": flags,
+                        "probabilities": p, "predicted": predicted, "previous_diagnosis": previous,
+                        "progression_probability": progression,
+                        "lead_report": lead, "validation_flags": flags,
                         "expert_stances": {r: {"stance": x["stance"], "confidence": x["confidence"]} for r, x in s["reports"].items()},
                         "conflicts": s["conflicts"], "model_drivers": (drivers or [])[:5],
                         "planning_stop": plan["stop_reason"] if plan else "disabled",
-                        "evidence_ids": [e.evidence_id for e in s["history"]], "model_status": predictor.status}
+                        "evidence_ids": [e.evidence_id for e in s["history"]], "model_status": predictor_status}
             store.add("forecast", patient, day, forecast)
             s["pending"].append(forecast)
             total_forecasts += 1
@@ -334,7 +349,7 @@ def replay(events, config, output):
                   "unverified": sum(len(s["pending"]) for s in states.values()), "provider_errors": errors,
                   "planning_errors": planning_errors, "tool_executions": tool_executions,
                   "expert_checks": expert_checks, "expert_revisions": expert_revisions, "tool_errors": tool_errors,
-                  "planning_stops": dict(planning_stop_counts), "review_forecasts": reviewed_forecasts}
+                  "planning_stops": dict(planning_stop_counts)}
         store.add("complete", "", "", result)
         return result
     finally:

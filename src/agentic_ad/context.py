@@ -2,7 +2,7 @@
 import copy
 import json
 
-def bounded_context(context, limit=12000):
+def bounded_context(context, limit=18000):
     out = copy.deepcopy(context)
     original = len(json.dumps(out))
     def shrink(x, cap=6):
@@ -20,4 +20,4 @@ def bounded_context(context, limit=12000):
     for key in ("memory", "lead_memory", "stance_history", "peers", "reports", "outcome", "previous_plan"):
         if key in out: out[key] = [] if isinstance(out[key], list) else {}
         if len(json.dumps(out)) <= limit: return out
-    raise ValueError("Current evidence context exceeds the reviewed 12000-character budget")
+    raise ValueError(f"Current evidence context exceeds the reviewed {limit}-character budget")

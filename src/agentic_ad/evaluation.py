@@ -24,13 +24,13 @@ def evaluate(path):
         patients = defaultdict(list)
         for r in rows: patients[r["patient"]].append(r["log_loss"])
         return {"n": len(rows), "subjects": len(patients), "confusion_matrix_CN_MCI_AD": matrix,
+                "accuracy": mean(r["truth"] == r["predicted"] for r in rows) if rows else None,
                 "recall": dict(zip(CLASSES, recall)),
                 "balanced_accuracy": mean(recall) if all(v is not None for v in recall) else None,
                 "macro_f1": mean(f1) if all(v is not None for v in f1) else None,
                 "log_loss": mean(r["log_loss"] for r in rows) if rows else None,
                 "brier": mean(r["brier"] for r in rows) if rows else None,
-                "patient_mean_log_loss": mean(mean(v) for v in patients.values()) if patients else None,
-                "coverage": mean(not r["abstained"] for r in rows) if rows else None}
+                "patient_mean_log_loss": mean(mean(v) for v in patients.values()) if patients else None}
     output = {"model_status": log[0]["payload"]["status"], "complete": log[-1]["payload"],
               **{k: summarize(v) for k, v in groups.items()}}
     calls = [r["payload"].get("usage", {}) for r in log if r["kind"] in ("message", "plan_decision")]
@@ -67,15 +67,20 @@ def evaluate(path):
     output["workflow"]["expert_revisions_changed"] = sum(r["payload"]["changed"] for r in log if r["kind"] == "expert_revision")
     output["workflow"]["peer_messages"] = sum(r["kind"] == "peer_message" for r in log)
     primary = groups["last_per_episode"]
-    output["accepted_last_per_episode"] = summarize([r for r in primary if not r["abstained"]])
     # Optional sklearn metrics; undefined one-class AUC is not replaced with zero.
+    at_risk = [r for r in primary if r["previous_diagnosis"] in ("CN", "MCI")]
+    y = [int(CLASSES.index(r["truth"]) > CLASSES.index(r["previous_diagnosis"])) for r in at_risk]
+    y_hat = [int(CLASSES.index(r["predicted"]) > CLASSES.index(r["previous_diagnosis"])) for r in at_risk]
+    tp = sum(a and b for a, b in zip(y, y_hat))
+    prog = {"episodes": len(y), "positives": sum(y),
+            "recall": tp / sum(y) if sum(y) else None,
+            "f1": (2 * tp) / (sum(y) + sum(y_hat)) if (sum(y) + sum(y_hat)) else None}
     try:
         from sklearn.metrics import roc_auc_score, average_precision_score
-        at_risk = [r for r in primary if r["previous_diagnosis"] in ("CN", "MCI")]
-        y = [int(CLASSES.index(r["truth"]) > CLASSES.index(r["previous_diagnosis"])) for r in at_risk]
         p = [sum(r["probabilities"][CLASSES.index(r["previous_diagnosis"])+1:]) for r in at_risk]
-        output["progression"] = {"n": len(y), "auc": roc_auc_score(y, p) if len(set(y)) == 2 else None,
-                                  "average_precision": average_precision_score(y, p) if len(set(y)) == 2 else None}
+        prog.update({"auc": roc_auc_score(y, p) if len(set(y)) == 2 else None,
+                     "average_precision": average_precision_score(y, p) if len(set(y)) == 2 else None})
     except ImportError:
-        output["progression"] = {"status": "Install .[train] for sklearn metrics"}
+        prog["status"] = "Install .[train] for sklearn AUC metrics"
+    output["progression"] = prog
     return output

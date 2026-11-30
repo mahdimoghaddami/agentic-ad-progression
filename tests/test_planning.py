@@ -22,12 +22,12 @@ class ScriptedPlanner:
 class FakeFutureTool:
     description = "Invalid test tool"
     def run(self, history, patient, cutoff):
-        return {"evidence_ids": ["future"], "request_review": False}
+        return {"evidence_ids": ["future"]}
 
 class ResultDependentPlanner:
     def plan(self, context, schema):
         if not context["tool_results"]: action = "audit_evidence"
-        elif len(context["tool_results"]) == 1 and context["tool_results"][0]["result"]["request_review"]:
+        elif len(context["tool_results"]) == 1 and context["tool_results"][0]["result"]["has_warnings"]:
             action = "consult_neurologist"
         else: action = "stop"
         return {"action": action, "reason": "Choose next action from the observed tool result.", "evidence_ids": []}, {}
@@ -36,11 +36,11 @@ class PlanningTests(unittest.TestCase):
     def setUp(self):
         self.events = scenario("changing")[:5]
         self.logs = []
-        self.reports = {"neurologist": {"summary": "clinical report", "evidence_ids": [], "concerns": [], "request_review": False}}
+        self.reports = {"neurologist": {"summary": "clinical report", "evidence_ids": [], "concerns": []}}
     def run_plan(self, actions, config=None):
         provider = ScriptedPlanner(actions)
         def consult(role, results):
-            return {"summary": "Rechecked with tool results", "evidence_ids": ["mmse1"], "concerns": [], "request_review": False}
+            return {"summary": "Rechecked with tool results", "evidence_ids": ["mmse1"], "concerns": []}
         result = replan(provider, config or {"max_steps": 2}, self.events, "synthetic-changing", "2020-06-01",
                         self.reports, [], None, consult, lambda k, p: self.logs.append((k, p)))
         return result, provider
@@ -48,7 +48,6 @@ class PlanningTests(unittest.TestCase):
         result, provider = self.run_plan(["audit_evidence", "summarize_changes", "stop"])
         self.assertEqual(result["executed"], 2)
         self.assertEqual(result["stop_reason"], "model_stop")
-        self.assertTrue(result["request_review"])
         observed = provider.contexts[1]["tool_results"][0]["result"]["warnings"]
         self.assertIn("dti1: tract data unavailable", observed)
         changes = result["results"][1]["result"]["changes"]
@@ -60,12 +59,11 @@ class PlanningTests(unittest.TestCase):
     def test_unknown_tool_never_executes(self):
         result, _ = self.run_plan(["run_shell"])
         self.assertEqual(result["executed"], 0)
-        self.assertTrue(result["request_review"])
+        self.assertEqual(result["stop_reason"], "planning_error")
     def test_budget_cannot_be_exceeded(self):
         result, _ = self.run_plan(["audit_evidence", "summarize_changes"], {"max_steps": 1})
         self.assertEqual(result["executed"], 1)
         self.assertEqual(result["stop_reason"], "budget_exhausted")
-        self.assertTrue(result["request_review"])
     def test_future_citation_rejected(self):
         result, _ = self.run_plan([{"action": "stop", "reason": "test", "evidence_ids": ["dx1"]}])
         self.assertEqual(result["stop_reason"], "planning_error")
@@ -102,29 +100,32 @@ class PlanningTests(unittest.TestCase):
                              {"qc.tract_available": int(not missing)}, "synthetic")]
             result = replan(ResultDependentPlanner(), {"max_steps": 2}, history, "p", "2020-01-01",
                 copy.deepcopy(self.reports), [], None,
-                lambda role, results: {"summary": "recheck", "evidence_ids": [], "concerns": [], "request_review": False},
+                lambda role, results: {"summary": "recheck", "evidence_ids": [], "concerns": []},
                 lambda *args: None)
             decisions.append([x["action"] for x in result["actions"]])
         self.assertEqual(decisions[0], ["audit_evidence", "stop"])
         self.assertEqual(decisions[1], ["audit_evidence", "consult_neurologist", "stop"])
-    def test_planner_cannot_rewrite_probabilities(self):
+    def test_planner_cannot_rewrite_explicit_predictor_probabilities(self):
         with tempfile.TemporaryDirectory() as temp:
             outputs = []
             for enabled in (False, True):
                 cfg = config_default(); cfg["planning"] = {"enabled": enabled, "max_steps": 2}
+                cfg["predictor"] = {"plugin": "agentic_ad.predictors:DemoPredictor"}; cfg["allow_demo"] = True
                 path = Path(temp)/f"{enabled}.sqlite"
                 replay(scenario("changing"), cfg, path)
                 outputs.append([r["payload"]["probabilities"] for r in read_log(path) if r["kind"] == "forecast"])
             self.assertEqual(*outputs)
     def test_no_llm_runs_no_planner(self):
-        cfg = config_default(); cfg.update(use_llm=False, planning={"enabled": True, "max_steps": 2})
+        cfg = config_default(); cfg.update(use_llm=False, planning={"enabled": True, "max_steps": 2},
+                                           predictor={"plugin": "agentic_ad.predictors:DemoPredictor"}, allow_demo=True)
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)/"run.sqlite"
             result = replay(scenario("changing"), cfg, path)
             self.assertEqual(result["tool_executions"], 0)
             self.assertFalse(any(r["kind"] == "plan_decision" for r in read_log(path)))
-    def test_mandatory_qc_audit_cannot_be_skipped_by_model(self):
-        cfg = config_default(); cfg.update(use_llm=False, planning={"enabled": False})
+    def test_mandatory_qc_audit_runs_and_logs_warnings(self):
+        cfg = config_default(); cfg.update(use_llm=False, planning={"enabled": False},
+                                           predictor={"plugin": "agentic_ad.predictors:DemoPredictor"}, allow_demo=True)
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)/"run.sqlite"
             replay(scenario("changing"), cfg, path)
@@ -132,7 +133,7 @@ class PlanningTests(unittest.TestCase):
             audit = next(r["payload"] for r in rows if r["kind"] == "input_audit" and r["day"] == "2020-06-01")
             forecast = next(r["payload"] for r in rows if r["kind"] == "forecast" and r["day"] == "2020-06-01")
             self.assertIn("dti1: tract data unavailable", audit["warnings"])
-            self.assertTrue(forecast["abstained"])
+            self.assertIn("Input audit warnings", forecast["validation_flags"])
     def test_explicit_rule_planner_works_with_mock_reports(self):
         cfg = config_default(); cfg["planning"] = {"enabled": True, "mode": "rules", "max_steps": 2}
         with tempfile.TemporaryDirectory() as temp:

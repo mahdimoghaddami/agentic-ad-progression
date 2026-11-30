@@ -2,19 +2,12 @@
   "provider": {
     "plugin": "agentic_ad.providers:OllamaProvider",
     "options": {
-      "model": "qwen3:4b",
+      "model": "qwen3:8b",
       "threads": 6,
       "think": false
     }
   },
-  "predictor": {
-    "plugin": "agentic_ad.predictors:SklearnPredictor",
-    "options": {
-      "artifact": "models/next_dx.joblib"
-    }
-  },
-  "evaluation_split": "test",
-  "allow_demo": false,
+  "predictor": null,
   "branches": {
     "clinical": {
       "plugin": "agentic_ad.predictors:NumericBranch",
@@ -78,7 +71,6 @@
   "memory": true,
   "reflection": true,
   "use_llm": true,
-  "minimum_probability": 0.0,
   "expert_checks": 1,
   "atlas_labels_verified": false
 }

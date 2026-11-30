@@ -1,21 +1,14 @@
 {
-  "_comment": "Full multimodal replay with specialist tool checks. Build norms and train the predictor on TRAINING subjects first (see docs/TOOLS.md). Set a branch enabled=false when that modality is not on this machine.",
+  "_comment": "Full multimodal pure-agentic replay (Option A) with specialist tool checks. Build CN norms on TRAINING subjects first.",
   "provider": {
     "plugin": "agentic_ad.providers:OllamaProvider",
     "options": {
-      "model": "qwen3:4b",
+      "model": "qwen3:8b",
       "threads": 6,
       "think": false
     }
   },
-  "predictor": {
-    "plugin": "agentic_ad.predictors:SklearnPredictor",
-    "options": {
-      "artifact": "models/next_dx_grouped.joblib"
-    }
-  },
-  "evaluation_split": "test",
-  "allow_demo": false,
+  "predictor": null,
   "norms": "models/cn_norms.json",
   "branches": {
     "clinical": {
@@ -32,7 +25,7 @@
     },
     "fc": {
       "plugin": "agentic_ad.predictors:GroupedBranch",
-      "enabled": false
+      "enabled": true
     }
   },
   "experts": {
@@ -82,20 +75,16 @@
       "enabled": false
     }
   },
-  "expert_checks": 2,
+  "expert_checks": 1,
   "skip_quiet_updates": true,
-  "conflicts": {
-    "review": true
-  },
   "planning": {
     "enabled": true,
-    "max_steps": 4
+    "max_steps": 2
   },
   "peer_rounds": 1,
   "memory": true,
   "reflection": true,
   "use_llm": true,
-  "minimum_probability": 0.0,
   "memory_reports": 4,
   "atlas_labels_verified": false
 }

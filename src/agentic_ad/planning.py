@@ -79,7 +79,7 @@ class EvidenceAudit:
                     warnings.append(f"{e.evidence_id}: tract data unavailable")
         return {"summary": f"Audited {len(history)} revealed records.",
                 "evidence_ids": [e.evidence_id for e in history], "warnings": warnings,
-                "request_review": bool(warnings), "availability_bases": sorted({e.availability_basis for e in history})}
+                "has_warnings": bool(warnings), "availability_bases": sorted({e.availability_basis for e in history})}
 
 class ChangeSummary:
     """Latest-minus-previous changes, ranked by significance within each modality.
@@ -122,8 +122,7 @@ class ChangeSummary:
         return {"summary": f"Found {total} numeric features with two observations; showing the top {self.per_modality} per modality. No causal interpretation.",
                 "changes": changes, "total_changes": total,
                 "evidence_ids": sorted({i for c in changes for i in c["evidence_ids"]}),
-                "warnings": [] if changes else ["Insufficient repeated measurements to estimate change"],
-                "request_review": False}
+                "warnings": [] if changes else ["Insufficient repeated measurements to estimate change"]}
 
 DEFAULT_TOOLS = {
     "audit_evidence": {"plugin": "agentic_ad.planning:EvidenceAudit"},
@@ -159,14 +158,14 @@ def replan(provider, config, history, patient, cutoff, reports, memory, previous
     if "stop" in tools or any(name.startswith("consult_") for name in tools): raise ValueError("Reserved tool name")
     actions, results = [], []
     input_audit = EvidenceAudit().run(history, patient, cutoff)
-    used, review, errors = set(), False, 0
+    used, errors = set(), 0
     stop_reason = "budget_exhausted"
     for index in range(budget+1):
         available = {name: tool.description + (f" Targets: {', '.join(tool.targets)}." if getattr(tool, "targets", ()) else "")
                      for name, tool in tools.items() if name not in used}
         available.update({f"consult_{role}": "Re-check this specialist using current evidence and tool results."
                           for role in reports if f"consult_{role}" not in used})
-        available["stop"] = "Finish this plan and release the forecast under the review policy."
+        available["stop"] = "Finish this plan and release the forecast."
         context = {"patient": patient, "cutoff": cutoff, "remaining_actions": budget-len(results),
                    "input_audit": input_audit,
                    "available_tools": available, "evidence_ids": sorted(ids),
@@ -186,7 +185,7 @@ def replan(provider, config, history, patient, cutoff, reports, memory, previous
             log("plan_decision", {"step": index, "decision": decision, "usage": usage,
                                   "available_tools": list(available), "context_hash": digest(context), "context_characters": len(__import__("json").dumps(context))})
         except Exception as exc:
-            errors += 1; review = True; stop_reason = "planning_error"
+            errors += 1; stop_reason = "planning_error"
             log("plan_error", {"step": index, "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
             break
         actions.append(decision)
@@ -195,11 +194,10 @@ def replan(provider, config, history, patient, cutoff, reports, memory, previous
             stop_reason = "rule_stop" if config.get("mode") == "rules" else "model_stop"
             break
         if len(results) >= budget:
-            review = True
             break
         target = decision.get("target", "")
         if action in tools and target and getattr(tools[action], "targets", ()) and target not in tools[action].targets:
-            errors += 1; review = True; stop_reason = "planning_error"
+            errors += 1; stop_reason = "planning_error"
             log("plan_error", {"step": index, "error": f"ValueError: target {target[:40]!r} not allowed for {action}"})
             break
         used.add(action)
@@ -209,21 +207,20 @@ def replan(provider, config, history, patient, cutoff, reports, memory, previous
                 report = consult(role, copy.deepcopy(results))
                 reports[role] = report
                 observation = {"summary": report["summary"], "evidence_ids": report["evidence_ids"],
-                               "warnings": report["concerns"], "request_review": report["request_review"]}
+                               "warnings": report["concerns"]}
             else:
                 observation = run_tool(tools[action], copy.deepcopy(history), patient, cutoff, ctx, target)
-            if not isinstance(observation, dict) or type(observation.get("request_review")) is not bool:
-                raise ValueError("Tool result must include boolean request_review")
+            if not isinstance(observation, dict):
+                raise ValueError("Tool result must be an object")
             if not set(observation.get("evidence_ids", [])) <= ids: raise ValueError("Tool cites unavailable evidence")
             digest(observation)  # Check finite, serializable output before logging.
             results.append({"action": action, "target": target, "result": observation})
-            review = review or observation["request_review"]
             log("tool_result", {"step": index, "action": action, "result": observation})
         except Exception as exc:
-            errors += 1; review = True; stop_reason = "tool_error"
+            errors += 1; stop_reason = "tool_error"
             log("tool_error", {"step": index, "action": action, "error": f"{type(exc).__name__}: {str(exc)[:180]}"})
             break
     summary = {"actions": actions, "results": results, "stop_reason": stop_reason,
-               "executed": len(results), "errors": errors, "request_review": review}
+               "executed": len(results), "errors": errors}
     log("plan_complete", summary)
     return summary

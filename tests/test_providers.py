@@ -5,7 +5,7 @@ from agentic_ad.providers import OllamaProvider
 
 class ProviderTests(unittest.TestCase):
     def test_truncated_json_gets_one_bounded_retry(self):
-        good = {"summary": "ok", "evidence_ids": [], "concerns": [], "request_review": False}
+        good = {"summary": "ok", "evidence_ids": [], "concerns": []}
         with patch("agentic_ad.providers.post", side_effect=[
             {"message": {"content": '{"summary":"truncated'}, "done_reason": "length"},
             {"message": {"content": json.dumps(good)}, "done_reason": "stop"}

@@ -74,7 +74,7 @@ class RegressionTests(unittest.TestCase):
     def test_context_is_bounded_and_compaction_disclosed(self):
         c={'brief':{'tool':{'summary':'current measurement','signal':'adverse'}},'stance_history':[{'stance':'stable','text':'x'*1000}]*1000,'memory':[{'summary':'y'*1000}]*1000}
         r=bounded_context(c)
-        self.assertLessEqual(len(json.dumps(r)),12000)
+        self.assertLessEqual(len(json.dumps(r)),18000)
         self.assertIn('context_compaction',r)
         self.assertEqual(r['brief'],c['brief'])
         self.assertEqual(len(c['memory']),1000)
@@ -87,7 +87,7 @@ class RegressionTests(unittest.TestCase):
             rows=read_log(path)
         self.assertEqual(res['provider_errors'],0)
         self.assertTrue(metrics['workflow']['brief_tools'])
-        self.assertTrue(all(r['payload']['context_characters']<=12000 for r in rows if r['kind']=='message'))
+        self.assertTrue(all(r['payload']['context_characters']<=18000 for r in rows if r['kind']=='message'))
         self.assertTrue(all(r['seq']<next(x['seq'] for x in rows if x['kind']=='reveal' and x['payload']['evidence_id']=='dx1') for r in rows if r['kind']=='expert_scorecard'))
 
     def test_smri_scanner_metadata_is_allowlisted_without_imaging_diagnosis(self):
@@ -116,12 +116,15 @@ class RegressionTests(unittest.TestCase):
         self.assertNotIn('change_threshold_heuristic',row)
         self.assertIn('change_status',row)
 
-    def test_new_evidence_contradiction_requires_review(self):
+    def test_new_evidence_contradiction_adds_concern(self):
         cfg=config_default();cfg.update(peer_rounds=0,expert_checks=0)
         cfg['provider']={'plugin':'test_v03_regressions:MisleadingProvider'}
         with tempfile.TemporaryDirectory() as tmp:
-            result=replay([ev('m','2020-01-01','clinical',{'MMSE.MMSCORE':26})],cfg,Path(tmp)/'run.sqlite')
-        self.assertEqual(result['review_forecasts'],1)
+            path=Path(tmp)/'run.sqlite'
+            replay([ev('m','2020-01-01','clinical',{'MMSE.MMSCORE':26})],cfg,path)
+            rows=read_log(path)
+        lead=next(r['payload']['lead_report'] for r in rows if r['kind']=='forecast')
+        self.assertTrue(any('no new evidence' in c.lower() for c in lead['concerns']))
 
     def test_memory_off_does_not_reintroduce_prior_day_stances(self):
         CAPTURED.clear()

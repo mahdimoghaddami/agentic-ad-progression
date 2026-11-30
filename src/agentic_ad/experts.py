@@ -15,8 +15,13 @@ BRIEF_TOOLS = {
     "radiologist": ("structural_atrophy", "dti_regional_profile"),
     "imaging_technologist": ("dti_quality", "fc_summary"),
     "geriatrician": ("cognitive_profile",),
-    "lead": ("temporal_alignment", "cross_modality_concordance", "model_drivers"),
+    "lead": ("temporal_alignment", "cross_modality_concordance"),
 }
+ALL_LEAD_BRIEF_TOOLS = (
+    "diagnosis_history", "cognitive_profile", "cognitive_trajectory",
+    "structural_atrophy", "dti_regional_profile", "dti_quality",
+    "fc_summary", "temporal_alignment", "cross_modality_concordance",
+)
 # Modality a tool needs; tools whose modality is disabled in the config are not offered.
 NEEDS = {"diagnosis_history": "clinical", "cognitive_trajectory": "clinical", "cognitive_profile": "clinical",
          "structural_atrophy": "smri", "dti_regional_profile": "dti", "dti_change_map": "dti", "dti_connectivity": "dti",
@@ -26,10 +31,9 @@ def compact(result, cap=900):
     """Shrink a tool result for a language-model context without dropping its findings."""
     out = {"summary": result.get("summary"), "signal": result.get("signal"),
            "findings": result.get("findings", [])[:5], "warnings": result.get("warnings", [])[:3]}
-    if result.get("request_review"): out["request_review"] = True
     size = len(json.dumps(out, default=str))
     for key, value in result.items():
-        if key in out or key in ("evidence_ids", "salience", "request_review", "signal", "findings", "warnings", "summary"): continue
+        if key in out or key in ("evidence_ids", "salience", "signal", "findings", "warnings", "summary"): continue
         text = len(json.dumps(value, default=str))
         if text <= 500 and size + text <= cap: out[key] = value; size += text
     for key in ("tests", "domains", "measures", "scalar_means", "group_means", "fa_pct_change_per_year"):
@@ -49,10 +53,19 @@ class Toolbox:
         self.modalities = {k for k, v in config.get("branches", {}).items() if v.get("enabled", True)}
         self.config = config
 
+    def _allowed(self, name, has_predictor=True):
+        if name not in self.tools:
+            return False
+        if name == "model_drivers" and not has_predictor:
+            return False
+        if name == "cross_modality_concordance" and len(self.modalities) < 2:
+            return False
+        return NEEDS.get(name, "clinical") in self.modalities
+
     def names(self, role):
         spec = self.config.get("experts", {}).get(role, {})
         names = spec.get("tools", EXPERT_TOOLBOX.get(role, ()))
-        return [n for n in names if n in self.tools and NEEDS.get(n, "clinical") in self.modalities]
+        return [n for n in names if self._allowed(n, bool(self.config.get("predictor")))]
 
     def checks(self, role):
         """name -> description for the checks this role may request (with allowed targets)."""
@@ -67,8 +80,24 @@ class Toolbox:
         spec = self.config.get("experts", {}).get(role, {})
         names = spec.get("brief_tools", BRIEF_TOOLS.get(role, ()))
         if role == "lead":
-            names = self.config.get("lead_brief_tools", names)
-        return [n for n in names if n in self.tools and NEEDS.get(n, "clinical") in self.modalities]
+            if self.config.get("lead_brief_tools"):
+                names = self.config["lead_brief_tools"]
+            elif self.config.get("lead_all_tools"):
+                names = ALL_LEAD_BRIEF_TOOLS
+        return [n for n in names if self._allowed(n, bool(self.config.get("predictor")))]
+
+    def planning_tools(self, has_predictor=False):
+        from .planning import DEFAULT_TOOLS
+        if self.config.get("lead_all_tools"):
+            tools = {
+                "audit_evidence": {"plugin": "agentic_ad.planning:EvidenceAudit"},
+                "summarize_changes": {"plugin": "agentic_ad.planning:ChangeSummary"},
+            }
+            for name, spec in REGISTRY.items():
+                if self._allowed(name, has_predictor):
+                    tools[name] = {"plugin": spec}
+            return tools
+        return {k: v for k, v in DEFAULT_TOOLS.items() if self._allowed(k, has_predictor)}
 
     def run(self, name, history, patient, cutoff, ctx, target=""):
         tool = self.tools[name]
@@ -89,7 +118,7 @@ def evidence_index(history, cap=40):
     return [{"id": e.evidence_id, "modality": e.modality, "kind": e.kind, "observed_at": e.observed_at} for e in items]
 
 def peer_view(report):
-    keep = ("summary", "stance", "confidence", "concerns", "evidence_ids", "request_review", "what_changed", "issued_at")
+    keep = ("summary", "stance", "confidence", "concerns", "evidence_ids", "what_changed", "issued_at")
     return {k: report[k] for k in keep if k in report}
 
 def stance_conflicts(reports):

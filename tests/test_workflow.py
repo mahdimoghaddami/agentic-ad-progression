@@ -13,7 +13,7 @@ from agentic_ad.evaluation import evaluate
 class InvalidProvider:
     def __init__(self, **kwargs): pass
     def report(self, role, context):
-        return {"summary": "unsupported", "evidence_ids": ["future_record"], "concerns": [], "request_review": False}, {}
+        return {"summary": "unsupported", "evidence_ids": ["future_record"], "concerns": []}, {}
 
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
@@ -70,29 +70,33 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(any(r["kind"] == "reveal" and r["payload"]["modality"] == "dti" for r in rows))
     def test_unknown_citation_rejected(self):
         with self.assertRaises(ValueError):
-            validate_report({"summary": "x", "evidence_ids": ["future"], "concerns": [], "request_review": False}, {"past"})
-    def test_provider_failure_is_visible_and_abstains(self):
+            validate_report({"summary": "x", "evidence_ids": ["future"], "concerns": []}, {"past"})
+    def test_provider_failure_is_visible_and_uses_fallback(self):
         cfg = copy.deepcopy(self.config)
         cfg["provider"] = {"plugin": "test_workflow:InvalidProvider"}
         rows = self.run_case(config=cfg)
         self.assertGreater(rows[-1]["payload"]["provider_errors"], 0)
-        self.assertTrue(all(r["payload"]["abstained"] for r in rows if r["kind"] == "forecast"))
+        forecasts = [r["payload"] for r in rows if r["kind"] == "forecast"]
+        self.assertTrue(all(abs(sum(f["probabilities"]) - 1.0) < 1e-6 for f in forecasts))
     def test_duplicate_diagnosis_requires_resolution(self):
         events = demo_events()
         events.append(Event(**{**events[-1].dictionary(), "evidence_id": "dx_duplicate"}))
         with self.assertRaises(ValueError): self.run_case(events)
     def test_no_llm_baseline_makes_no_calls(self):
         cfg = copy.deepcopy(self.config); cfg["use_llm"] = False
+        cfg["predictor"] = {"plugin": "agentic_ad.predictors:DemoPredictor"}; cfg["allow_demo"] = True
         rows = self.run_case(config=cfg)
         self.assertFalse(any(r["kind"] == "message" for r in rows))
     def test_missing_target_class_metric_not_misleading(self):
         self.run_case()
         metrics = evaluate(self.path/"run.sqlite")
         self.assertIsNone(metrics["last_per_episode"]["balanced_accuracy"])
-    def test_abstention_keeps_frozen_probabilities(self):
-        cfg = copy.deepcopy(self.config); cfg["minimum_probability"] = .99
-        rows = self.run_case(config=cfg)
-        self.assertTrue(all(r["payload"]["abstained"] for r in rows if r["kind"] == "forecast"))
+    def test_option_a_lead_prediction_stored_on_forecast(self):
+        rows = self.run_case()
+        forecasts = [r["payload"] for r in rows if r["kind"] == "forecast"]
+        self.assertTrue(forecasts)
+        self.assertTrue(all(f["predicted"] in ("CN", "MCI", "AD") for f in forecasts))
+        self.assertEqual(forecasts[0]["model_status"], "AGENTIC_LLM_NEXT_DX")
     def test_availability_cannot_precede_observation(self):
         with self.assertRaises(ValueError):
             Event("p", "e", "2020-02-01", "2020-01-01", "dti", "derived_dti", {}, "synthetic")

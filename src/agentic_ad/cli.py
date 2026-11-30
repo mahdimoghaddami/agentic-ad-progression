@@ -6,15 +6,14 @@ from .contracts import Event, read_events
 
 def config_default(provider="mock"):
     return {"provider": {"plugin": f"agentic_ad.providers:{'Ollama' if provider == 'ollama' else 'Mock'}Provider",
-                         "options": {"model": "qwen3:4b", "threads": 6, "think": False}},
-        "predictor": {"plugin": "agentic_ad.predictors:DemoPredictor"}, "allow_demo": True,
+                         "options": {"model": "qwen3:8b", "threads": 6, "think": False}},
+        "predictor": None,
         "branches": {name: {"plugin": "agentic_ad.predictors:NumericBranch", "enabled": True}
                      for name in ("clinical", "dti")},
         "experts": {"neurologist": {"modalities": ["clinical"]},
                     "neuropsychologist": {"modalities": ["clinical"]},
                     "imaging_technologist": {"modalities": ["dti"]}},
-        "peer_rounds": 1, "expert_checks": 2, "memory": True, "reflection": True, "use_llm": True,
-        "minimum_probability": .0}
+        "peer_rounds": 1, "expert_checks": 2, "memory": True, "reflection": True, "use_llm": True}
 
 def demo_events():
     return [Event("synthetic-001", "dx0", "2020-01-01", "2020-01-01", "clinical", "diagnosis", {"diagnosis": "CN"}, "synthetic"),
@@ -143,8 +142,7 @@ def main():
                              "fields_missing": [f for f in fields if f not in header], "has_PTID": "PTID" in header}
     elif args.command == "ablations":
         cfg, events = read(args.config), read_events(args.events)
-        variants = {"fixed_predictor": {"use_llm": False, "reflection": False},
-                    "lead_only": {"experts": {}, "peer_rounds": 0},
+        variants = {"lead_only": {"experts": {}, "peer_rounds": 0, "lead_all_tools": True},
                     "independent_panel": {"peer_rounds": 0},
                     "panel_two_rounds": {"peer_rounds": 2},
                     "reread_history": {"memory": False, "reflection": False},
@@ -153,8 +151,7 @@ def main():
                     "no_replanning": {"planning": {"enabled": False}},
                     "bounded_replanning": {"planning": {"enabled": True, "max_steps": 2, "mode": "llm"}},
                     "deterministic_tools": {"planning": {"enabled": True, "max_steps": 2, "mode": "rules"}},
-                    "experts_no_requested_checks": {"expert_checks": 0}, "experts_with_requested_checks": {"expert_checks": 2},
-                    "no_conflict_review": {"conflicts": {"review": False}}}
+                    "experts_no_requested_checks": {"expert_checks": 0}, "experts_with_requested_checks": {"expert_checks": 2}}
         for role, spec in cfg.get("experts", {}).items():     # leave-one-role-out: which experts earn their cost?
             if spec.get("enabled", True):
                 variants[f"drop_{role}"] = {"experts": {**cfg["experts"], role: {**spec, "enabled": False}}}
