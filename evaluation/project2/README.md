@@ -6,29 +6,29 @@ See the [evaluation protocol](../../docs/PROJECT2_EVALUATION.md) for inputs, coh
 
 The matched four-modality ADNI cohort contains 278 participants (1,243 eligible episodes), split 60/20/20 by participant (`seed=77`: 167 train, 56 validation, 55 test). Both Temporal Transformers were trained on GPU (`LongitudinalTransformer`, `seed=77`) using strictly past-only chronological visit sequences and validation temperature scaling.
 
-| Baseline | Accuracy | Balanced Acc | Macro F1 | Log Loss | Brier | Prog. Recall | Prog. ROC-AUC |
+| Baseline | Accuracy | Balanced Acc | Macro F1 | Log Loss | mAUC | Prog. Recall | Prog. ROC-AUC |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Last recorded diagnosis | .899 | .872 | .887 | — | — | 0/17 (.000) | — |
-| Temporal Transformer (Clinical only) | .845 | .793 | .821 | .390 | .228 | 5/17 (.294) | .816 |
-| Temporal Transformer (4-Modality) | .771 | .762 | .755 | .518 | .319 | 6/17 (.353) | .748 |
+| Temporal Transformer (Clinical only) | .857 | .811 | .833 | .353 | .959 | 6/17 (.353) | .826 |
+| Temporal Transformer (4-Modality) | .771 | .762 | .755 | .518 | .911 | 6/17 (.353) | .748 |
 
 ## 2. Matched 10-subject stratified test subset (33 episodes, 6 progressions)
 
-Ten multi-visit held-out test participants (5 progressors, 5 non-progressors; 33 episodes: 7 `CN`, 17 `MCI`, 9 `AD`, 6 worsening transitions) were replayed chronologically with post-diagnosis reflection across visits (`forecast_days` scheduling at exact pre-outcome episode cutoffs). All agentic variants run under Option A (the Lead Agent directly outputs `predicted_diagnosis` and normalized class probabilities).
+Ten multi-visit held-out test participants (5 progressors, 5 non-progressors; selected from shortest eligible timelines by date-batch count to bound local GPU replay time; 33 repeated episodes: 7 `CN`, 17 `MCI`, 9 `AD`, 6 worsening transitions) were replayed chronologically with post-diagnosis reflection across visits (`forecast_days` scheduling at pre-outcome cutoffs). All agentic variants run under Option A (the Lead Agent directly outputs `predicted_diagnosis` and normalized class probabilities). Note that `clinical_only_qwen3_8b` targeted the same 33 diagnosis visits, but its `issued_at` cutoff moved back 1–25 days to the latest eligible clinical event on 6 of 33 episodes where imaging-only events fell after the last clinical visit; the clinical-only Transformer skips imaging-only sequence steps while predicting on the common episode cutoffs.
 
-| System / Variant | Accuracy | Balanced Acc | Macro F1 | Log Loss | Brier | Prog. Recall | Prog. ROC-AUC |
+| System / Variant | Accuracy | Balanced Acc | Macro F1 | Log Loss | mAUC | Prog. Recall | Prog. ROC-AUC |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Last recorded diagnosis | .758 | .752 | .755 | — | — | 0/6 (.000) | — |
-| Temporal Transformer (4-Modality) | .636 | .639 | .639 | .947 | .562 | 1/6 (.167) | .858 |
-| Temporal Transformer (Clinical only) | .758 | .717 | .739 | .808 | .415 | 2/6 (.333) | .825 |
-| **Multi-Agent 4-Modality (`qwen3:8b`) [Main]** | **.788** | **.772** | .775 | .762 | .403 | 1/6 (.167) | .554 |
-| Single-Agent Lead-Only (`qwen3:8b`) [Ablation 1] | .697 | .640 | .659 | .917 | .475 | 2/6 (.333) | .513 |
-| Multi-Agent Clinical-Only (`qwen3:8b`) [Ablation 2] | **.788** | **.772** | **.781** | **.588** | **.324** | 1/6 (.167) | .717 |
-| Multi-Agent 4-Modality (`gemma3:12b`) [Ablation 3] | .667 | .578 | .591 | .874 | .500 | **3/6 (.500)** | .692 |
+| Temporal Transformer (4-Modality) | .636 | .639 | .639 | .947 | .832 | 1/6 (.167) | .858 |
+| Temporal Transformer (Clinical only) | .758 | .717 | .739 | .756 | **.901** | 2/6 (.333) | .842 |
+| **Multi-Agent 4-Modality (`qwen3:8b`) [Main]** | **.788** | **.772** | .775 | .762 | .834 | 1/6 (.167) | .554 |
+| Single-Agent Lead-Only (`qwen3:8b`) [Ablation 1] | .697 | .640 | .659 | .917 | .776 | 2/6 (.333) | .513 |
+| Multi-Agent Clinical-Only (`qwen3:8b`) [Ablation 2] | **.788** | **.772** | **.781** | **.588** | **.901** | 1/6 (.167) | .717 |
+| Multi-Agent 4-Modality (`gemma3:12b`) [Ablation 3] | .667 | .578 | .591 | .874 | .832 | **3/6 (.500)** | .688 |
 
 ## 3. Workflow efficiency and reliability (10-subject replay)
 
-| Variant | Model Requests | Input Tokens | Output Tokens | Elapsed (s) | Peer Messages | Expert Checks | Errors (Prov / Plan / Tool) |
+| Variant | Model Requests | Input Tokens | Output Tokens | Summed Replay Time (s) | Peer Messages | Expert Checks | Errors (Prov / Plan / Tool) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Multi-Agent 4-Modality (`qwen3:8b`) | 637 | 2,380,340 | 197,659 | 3,942.5 | 374 | 82 | 5 / 1 / 0 |
 | Single-Agent Lead-Only (`qwen3:8b`) | 135 | 630,700 | 24,015 | 615.0 | 0 | 0 | 1 / 0 / 0 |
@@ -37,10 +37,11 @@ Ten multi-visit held-out test participants (5 progressors, 5 non-progressors; 33
 
 ### Key findings
 
-- **Multi-agent vs. Temporal Transformer baseline:** On the identical 10-subject, 33-episode test set, `multi_agent_qwen3_8b` outperformed both supervised `LongitudinalTransformer` baselines on accuracy (**.788** vs. .636 multimodal / .758 clinical), balanced accuracy (**.772** vs. .639 / .717), macro F1 (.775 vs. .639 / .739), and log loss (.762 vs. .947 / .808), while requiring zero task-specific gradient training on the target split.
-- **Ablation 1 (Multi-agent vs. single-agent):** Giving a single Lead agent (`single_agent_qwen3_8b`) the exact same deterministic tools (`lead_all_tools=True`) cut requests by ~79% (135 vs. 637) and runtime by ~84% (615s vs. 3,942s), but dropped accuracy from .788 to .697 (−9.1 pp) and balanced accuracy from .772 to .640 (−13.2 pp).
-- **Ablation 2 (4-modality vs. clinical-only):** `clinical_only_qwen3_8b` matched 4-modality accuracy (.788) and balanced accuracy (.772) while improving probability calibration (log loss **.588** vs. .762, Brier **.324** vs. .403) with 37% fewer requests (404 vs. 637). This mirrors the Transformer baseline, where clinical-only outperformed 4-modality on overall calibration on this cohort size.
-- **Ablation 3 (LLM backbone — `qwen3:8b` vs. `gemma3:12b`):** `gemma3:12b` achieved near-perfect schema adherence (1 provider error / 635 calls) and the highest progression recall (**3/6 = .500**), but over-predicted `MCI` (0.941 MCI recall vs. 0.222 AD recall), lowering overall balanced accuracy (.578 vs. .772).
+- **Multi-agent vs. Temporal Transformer baseline:** On this retrospective 10-participant, 33-episode benchmark, `multi_agent_qwen3_8b` achieved **26/33 (.788)** accuracy and **.772** balanced accuracy vs. **21/33 (.636)** / **.639** for `transformer_multimodal`, **25/33 (.758)** / **.717** for `transformer_clinical`, and **25/33 (.758)** / **.752** for carry-forward (`last_diagnosis`), with zero task-specific gradient training on the target split.
+- **Ablation 1 (Multi-agent vs. single-agent):** Giving a single Lead agent (`single_agent_qwen3_8b`) the exact same deterministic tools (`lead_all_tools=True`) cut requests by ~79% (135 vs. 637) and summed replay time by ~84% (615.0s vs. 3,942.5s), but dropped accuracy from 26/33 (.788) to 23/33 (.697) and balanced accuracy from .772 to .640 (−13.2 pp).
+- **Ablation 2 (4-modality vs. clinical-only):** `clinical_only_qwen3_8b` matched 4-modality accuracy (26/33 = .788) and balanced accuracy (.772) while improving probability scores (log loss **.588** vs. .762, mAUC **.901** vs. .834) with 37% fewer requests (404 vs. 637). (Note that 6 of its 33 forecasts used 1–25 day earlier clinical cutoffs.) This mirrors the Transformer baseline, where clinical-only achieved stronger probability scores than 4-modality on this cohort size.
+- **Ablation 3 (LLM backbone — `qwen3:8b` vs. `gemma3:12b`):** `gemma3:12b` had only 1 provider error across 635 calls and tripled progression recall relative to `multi_agent_qwen3_8b` (**3/6 = .500** vs. 1/6), but over-predicted `MCI` (0.941 MCI recall vs. 0.222 AD recall), lowering overall accuracy to 22/33 (.667) and balanced accuracy to .578.
+- **Failure audit note:** Across all 4 agent runs (14 total errors: 9 report/peer citation-boundary errors, 1 planner citation-boundary error, 4 JSON parse errors), two failed final Lead predictions (`subject_31` Ep 2 in `multi_agent_qwen3_8b`; `subject_15` Ep 1 in `single_agent_qwen3_8b`) used the carry-forward `AD` fallback (`p = [0.10, 0.10, 0.80]`) and entered the primary episode scores.
 
 ## Shareable anonymized artifacts
 

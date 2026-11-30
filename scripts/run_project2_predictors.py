@@ -37,7 +37,11 @@ def metrics(episodes, predictions, probabilities=None):
     if probabilities is not None:
         truth_ids = [CLASSES.index(label) for label in truth]
         result["log_loss"] = log_loss(truth_ids, probabilities, labels=range(len(CLASSES)))
-        result["brier"] = float(np.square(np.asarray(probabilities) - np.eye(len(CLASSES))[truth_ids]).sum(axis=1).mean())
+        result["mauc"] = (
+            float(roc_auc_score(truth_ids, probabilities, multi_class="ovr", average="macro"))
+            if len(set(truth_ids)) == len(CLASSES)
+            else None
+        )
         risk = [sum(probabilities[i][CLASSES.index(episodes[i].prior) + 1:]) for i in at_risk]
         if len(set(labels)) == 2:
             result["progression"].update(roc_auc=roc_auc_score(labels, risk),

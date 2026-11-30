@@ -52,6 +52,14 @@ class TransformerTests(unittest.TestCase):
             self.assertTrue(all(step["day"] <= ep.forecast_day for step in seq))
             self.assertTrue(all(step["day"] < ep.outcome_day for step in seq))
 
+        # Imaging-only intermediate days must not create extra steps in clinical-only sequences.
+        clin_events = list(events) + [
+            Event("p00", "smri_extra", "2020-06-15", "2020-06-15", "smri", "derived_smri", {"global.eTIV": 1500000.0}, "test")
+        ]
+        clin_seqs = build_episode_sequences(clin_events, [ep for ep in episodes if ep.patient == "p00"], [GroupedBranch("clinical")])
+        for seq in clin_seqs.values():
+            self.assertFalse(any(step["day"] == "2020-06-15" for step in seq))
+
         out = train_and_evaluate_transformer(episodes, seqs, split, ("clinical", "dti", "fc", "smri"), epochs=10, seed=77)
         self.assertEqual(len(out["test_probabilities"]), len(out["test_episodes"]))
         for p in out["test_probabilities"]:

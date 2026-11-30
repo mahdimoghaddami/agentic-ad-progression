@@ -60,9 +60,14 @@ def compute_metrics(episodes, predictions, probabilities=None):
     }
     if probabilities is not None:
         truth_ids = [CLASSES.index(label) for label in truth]
-        result["log_loss"] = float(log_loss(truth_ids, probabilities, labels=range(len(CLASSES))))
-        result["brier"] = float(np.square(np.asarray(probabilities) - np.eye(len(CLASSES))[truth_ids]).sum(axis=1).mean())
-        risk = [sum(probabilities[i][CLASSES.index(episodes[i].prior) + 1:]) for i in at_risk]
+        probs_arr = np.asarray(probabilities, dtype=np.float64)
+        probs_arr = probs_arr / np.clip(probs_arr.sum(axis=1, keepdims=True), 1e-12, None)
+        result["log_loss"] = float(log_loss(truth_ids, probs_arr, labels=range(len(CLASSES))))
+        if len(set(truth_ids)) == len(CLASSES):
+            result["mauc"] = float(roc_auc_score(truth_ids, probs_arr, multi_class="ovr", average="macro"))
+        else:
+            result["mauc"] = None
+        risk = [sum(probs_arr[i][CLASSES.index(episodes[i].prior) + 1:]) for i in at_risk]
         if len(set(labels)) == 2:
             result["progression"].update(
                 roc_auc=float(roc_auc_score(labels, risk)),

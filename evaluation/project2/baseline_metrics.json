@@ -2,8 +2,20 @@
   "agent_subset": {
     "episode_sha256": "fccb14bb468307be8dc4570f39a39415de88026b16b020e618850f0af3e2cb55",
     "episodes": 33,
+    "n_subjects": 10,
     "progression_episodes": 6,
-    "subjects": 10,
+    "subjects": [
+      "subject_15",
+      "subject_19",
+      "subject_20",
+      "subject_26",
+      "subject_31",
+      "subject_39",
+      "subject_48",
+      "subject_50",
+      "subject_53",
+      "subject_54"
+    ],
     "targets": {
       "AD": 9,
       "CN": 7,
@@ -212,7 +224,6 @@
     "agent_subset": {
       "accuracy": 0.7575757575757576,
       "balanced_accuracy": 0.7173980703392467,
-      "brier": 0.41469133042404915,
       "confusion_matrix": [
         [
           5,
@@ -235,16 +246,17 @@
         "MCI",
         "AD"
       ],
-      "log_loss": 0.8080735145674435,
+      "log_loss": 0.756106326227617,
       "macro_f1": 0.7393483709273183,
+      "mauc": 0.9014834566305154,
       "n": 33,
       "progression": {
-        "average_precision": 0.7444444444444444,
+        "average_precision": 0.7652777777777777,
         "episodes": 26,
         "f1": 0.5,
         "positives": 6,
         "recall": 0.3333333333333333,
-        "roc_auc": 0.8250000000000001
+        "roc_auc": 0.8416666666666667
       },
       "recall": {
         "AD": 0.5555555555555556,
@@ -253,26 +265,25 @@
       },
       "subjects": 10
     },
-    "elapsed_seconds": 17.114,
+    "elapsed_seconds": 13.581,
     "full_test": {
-      "accuracy": 0.8449612403100775,
-      "balanced_accuracy": 0.792895299145299,
-      "brier": 0.22804502670078225,
+      "accuracy": 0.8565891472868217,
+      "balanced_accuracy": 0.8111645299145298,
       "confusion_matrix": [
         [
-          76,
-          20,
+          79,
+          17,
           0
         ],
         [
           6,
-          121,
-          3
+          120,
+          4
         ],
         [
           0,
-          11,
-          21
+          10,
+          22
         ]
       ],
       "confusion_matrix_order": [
@@ -280,21 +291,22 @@
         "MCI",
         "AD"
       ],
-      "log_loss": 0.3895235693891518,
-      "macro_f1": 0.8206962042128191,
+      "log_loss": 0.3529833607095656,
+      "macro_f1": 0.8326582864101786,
+      "mauc": 0.9587880293089651,
       "n": 258,
       "progression": {
-        "average_precision": 0.3067906255415134,
+        "average_precision": 0.2965344975279286,
         "episodes": 231,
-        "f1": 0.2702702702702703,
+        "f1": 0.3333333333333333,
         "positives": 17,
-        "recall": 0.29411764705882354,
-        "roc_auc": 0.8163826278174822
+        "recall": 0.35294117647058826,
+        "roc_auc": 0.8262781748213304
       },
       "recall": {
-        "AD": 0.65625,
-        "CN": 0.7916666666666666,
-        "MCI": 0.9307692307692308
+        "AD": 0.6875,
+        "CN": 0.8229166666666666,
+        "MCI": 0.9230769230769231
       },
       "subjects": 55
     },
@@ -303,7 +315,7 @@
     ],
     "model": {
       "best_epoch": 6,
-      "best_val_log_loss_uncalibrated": 0.2731553912162781,
+      "best_val_log_loss_uncalibrated": 0.261504590511322,
       "counts": {
         "test": 258,
         "train": 742,
@@ -312,14 +324,13 @@
       "device": "cuda",
       "n_numeric_features": 13,
       "step_dim": 33,
-      "temperature": 1.2311444133449163
+      "temperature": 1.2745606273192622
     }
   },
   "transformer_multimodal": {
     "agent_subset": {
       "accuracy": 0.6363636363636364,
       "balanced_accuracy": 0.6389666977902272,
-      "brier": 0.5618356941682634,
       "confusion_matrix": [
         [
           5,
@@ -342,8 +353,9 @@
         "MCI",
         "AD"
       ],
-      "log_loss": 0.9474804571073296,
+      "log_loss": 0.9474804722907086,
       "macro_f1": 0.6389666977902273,
+      "mauc": 0.8322584731898458,
       "n": 33,
       "progression": {
         "average_precision": 0.8023809523809523,
@@ -360,11 +372,10 @@
       },
       "subjects": 10
     },
-    "elapsed_seconds": 22.638,
+    "elapsed_seconds": 20.037,
     "full_test": {
       "accuracy": 0.7713178294573644,
       "balanced_accuracy": 0.7616987179487179,
-      "brier": 0.31876809971913334,
       "confusion_matrix": [
         [
           78,
@@ -387,8 +398,9 @@
         "MCI",
         "AD"
       ],
-      "log_loss": 0.5181221289927628,
+      "log_loss": 0.5181221289756152,
       "macro_f1": 0.7551990493166963,
+      "mauc": 0.9108220072980603,
       "n": 258,
       "progression": {
         "average_precision": 0.28217812742094095,

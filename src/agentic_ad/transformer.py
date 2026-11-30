@@ -35,6 +35,9 @@ def build_episode_sequences(events, episodes, branches, max_len=24):
         latest_dx = None
         steps = []
         for _, day, batch in batches(ev_by_patient.get(patient, [])):
+            # Only emit sequence steps when a diagnosis or an enabled modality arrives.
+            if not any(e.kind == "diagnosis" or e.modality in branch_map for e in batch):
+                continue
             obs_mods = set()
             for e in batch:
                 if e.kind == "diagnosis":

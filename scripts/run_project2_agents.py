@@ -123,15 +123,8 @@ def load_real_cases(baseline_run, all_test=False):
 
 def subject_config_for_case(base_config, case):
     cfg = copy.deepcopy(base_config)
-    enabled = {k for k, v in cfg["branches"].items() if v.get("enabled", True)}
-    eligible_dates = sorted({e.available_at for e in case["events"] if e.modality in enabled or e.kind == "diagnosis"})
-    cutoffs = set()
-    for ep in case["episodes"]:
-        candidates = [d for d in eligible_dates if d <= ep.forecast_day]
-        if not candidates:
-            raise ValueError(f"No eligible cutoff date <= {ep.forecast_day} for {ep.patient}")
-        cutoffs.add(max(candidates))
-    cfg["forecast_days"] = {case["patient"]: sorted(cutoffs)}
+    # Use the matched cohort episode cutoff dates so all modality ablations forecast on the same dates.
+    cfg["forecast_days"] = {case["patient"]: sorted({ep.forecast_day for ep in case["episodes"]})}
     return cfg
 
 
@@ -193,7 +186,6 @@ def run_subject(case, config, directory):
             "predicted": sc["predicted"],
             "probabilities": sc["probabilities"],
             "log_loss": sc["log_loss"],
-            "brier": sc["brier"],
         })
 
     metrics = evaluate(path)

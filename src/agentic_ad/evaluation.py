@@ -23,13 +23,25 @@ def evaluate(path):
               if sum(matrix[i])+sum(row[i] for row in matrix) else None for i in range(3)]
         patients = defaultdict(list)
         for r in rows: patients[r["patient"]].append(r["log_loss"])
+        mauc = None
+        if rows:
+            y_true = [CLASSES.index(r["truth"]) for r in rows]
+            if len(set(y_true)) == len(CLASSES):
+                try:
+                    import numpy as np
+                    from sklearn.metrics import roc_auc_score
+                    y_prob = np.asarray([r["probabilities"] for r in rows], dtype=np.float64)
+                    y_prob = y_prob / np.clip(y_prob.sum(axis=1, keepdims=True), 1e-12, None)
+                    mauc = float(roc_auc_score(y_true, y_prob, multi_class="ovr", average="macro"))
+                except ImportError:
+                    mauc = None
         return {"n": len(rows), "subjects": len(patients), "confusion_matrix_CN_MCI_AD": matrix,
                 "accuracy": mean(r["truth"] == r["predicted"] for r in rows) if rows else None,
                 "recall": dict(zip(CLASSES, recall)),
                 "balanced_accuracy": mean(recall) if all(v is not None for v in recall) else None,
                 "macro_f1": mean(f1) if all(v is not None for v in f1) else None,
                 "log_loss": mean(r["log_loss"] for r in rows) if rows else None,
-                "brier": mean(r["brier"] for r in rows) if rows else None,
+                "mauc": mauc,
                 "patient_mean_log_loss": mean(mean(v) for v in patients.values()) if patients else None}
     output = {"model_status": log[0]["payload"]["status"], "complete": log[-1]["payload"],
               **{k: summarize(v) for k, v in groups.items()}}
@@ -80,6 +92,10 @@ def evaluate(path):
         p = [sum(r["probabilities"][CLASSES.index(r["previous_diagnosis"])+1:]) for r in at_risk]
         prog.update({"auc": roc_auc_score(y, p) if len(set(y)) == 2 else None,
                      "average_precision": average_precision_score(y, p) if len(set(y)) == 2 else None})
+        y_all = [CLASSES.index(r["truth"]) for r in primary]
+        p_all = [r["probabilities"] for r in primary]
+        if len(set(y_all)) == len(CLASSES):
+            output["last_per_episode"]["mauc"] = float(roc_auc_score(y_all, p_all, multi_class="ovr", average="macro"))
     except ImportError:
         prog["status"] = "Install .[train] for sklearn AUC metrics"
     output["progression"] = prog

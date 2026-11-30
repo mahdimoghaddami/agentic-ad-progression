@@ -49,14 +49,14 @@
 \printAffiliationsAndNotice{CSI 4900/5900 Agentic AI --- Project 2 Technical Report.}
 
 \begin{abstract}
-Predicting near-term clinical progression across Cognitively Normal (\texttt{CN}), Mild Cognitive Impairment (\texttt{MCI}), and Alzheimer's Disease (\texttt{AD}) requires integrating asynchronous clinical assessments, structural MRI atrophy, diffusion tractography, and resting-state functional connectivity without leaking future visit labels. We present an auditable, strictly causal multi-agent workflow in which four modality-grounded specialists---a neurologist, neuropsychologist, radiologist, and imaging technologist---inspect deterministic evidence briefs normalized against training-split \texttt{CN} references, run bounded follow-up tools, exchange addressed peer messages, reflect on resolved diagnoses, and report to a Lead Agent that directly forecasts the next visit's diagnosis and class probabilities. Evaluated entirely on real Alzheimer's Disease Neuroimaging Initiative (ADNI) data (278 four-modality participants, 1,243 episodes; 10-subject stratified multi-visit test subset, 33 episodes), the full multi-agent system with \texttt{Qwen3-8B} achieves \textbf{0.788 accuracy}, \textbf{0.772 balanced accuracy}, and \textbf{0.762 log loss}, outperforming both a supervised PyTorch Longitudinal Transformer trained on the identical structured modalities (0.636 accuracy, 0.947 log loss) and a single-agent Lead baseline equipped with the exact same deterministic tools (0.697 accuracy, 0.917 log loss). Ablations across modality scope and model family (\texttt{Qwen3-8B} vs.\ \texttt{Gemma3-12B}) reveal that clinical-only multi-agent reasoning achieves stronger calibration (0.588 log loss) with 37\% fewer calls, while \texttt{Gemma3-12B} doubles progression recall (50.0\%) at the cost of over-predicting \texttt{MCI}.
+Predicting near-term Alzheimer's progression across Cognitively Normal (\texttt{CN}), Mild Cognitive Impairment (\texttt{MCI}), and Alzheimer's Disease (\texttt{AD}) requires integrating asynchronous clinical, structural MRI, diffusion tractography, and resting-state functional MRI records without leaking future visits. We present an auditable, strictly causal multi-agent workflow where four modality-grounded specialists inspect deterministic briefs normalized against training \texttt{CN} references, run bounded checks, exchange addressed peer messages, reflect on outcomes, and report to a Lead Agent that directly forecasts the next diagnosis and class probabilities. Evaluated retrospectively on real ADNI data (278 four-modality participants, 1,243 episodes; 10 selected participants, 33 repeated episodes, 6 worsening transitions), the \texttt{Qwen3-8B} panel achieves \textbf{0.788 accuracy (26/33)}, \textbf{0.772 balanced accuracy}, \textbf{0.834 mAUC}, and \textbf{0.762 log loss}, outperforming a supervised PyTorch Longitudinal Transformer (0.636 [21/33], 0.947 log loss), a single-agent Lead with identical tools (0.697 [23/33], 0.917 log loss), and repeating the previous diagnosis (0.758 [25/33]). Clinical-only multi-agent reasoning achieves better probability scores (0.588 log loss, 0.901 mAUC) with 37\% fewer requests, while \texttt{Gemma3-12B} triples progression recall relative to the \texttt{Qwen3-8B} panel (3/6 vs.\ 1/6; 50.0\%) at the cost of over-predicting \texttt{MCI}.
 \end{abstract}
 
 \section{Introduction}
 
 Alzheimer's disease (AD) evolves over years across heterogeneous clinical, cognitive, and neuroimaging trajectories \citep{petersen2010adni,jack2008adni}. In longitudinal cohorts such as the Alzheimer's Disease Neuroimaging Initiative (ADNI), assessments arrive asynchronously: cognitive batteries, T1-weighted structural MRI (sMRI), diffusion tensor imaging (DTI), and resting-state functional MRI (rs-fMRI) are often acquired or processed on different dates, with varying missingness and quality characteristics. Standard supervised predictors compress a patient's history into a fixed feature vector or sequence, yielding opaque probabilities without verifying cross-modal concordance or tracking evolving clinical hypotheses across visits.
 
-We address the task of \textbf{strictly causal next-diagnosis prediction}: given all clinical and neuroimaging evidence revealed for a participant up to cutoff date $t_{\text{cut}} < t_{\text{dx}}$, predict the participant's diagnosis $y \in \{\texttt{CN}, \texttt{MCI}, \texttt{AD}\}$ and calibrated probabilities $\mathbf{p} \in \Delta^2$ at the next recorded diagnosis visit $t_{\text{dx}}$, with zero human-in-the-loop review overrides and zero synthetic evaluation labels. Intended users are computational neuroimaging and clinical-AI researchers studying how longitudinal evidence timing, modality interplay, and structured agentic deliberation affect progression forecasting.
+We address the task of \textbf{strictly causal next-diagnosis prediction}: given all clinical and neuroimaging evidence revealed for a participant up to cutoff date $t_{\text{cut}} < t_{\text{dx}}$, predict the participant's diagnosis $y \in \{\texttt{CN}, \texttt{MCI}, \texttt{AD}\}$ and class probabilities $\mathbf{p} \in \Delta^2$ at the next recorded diagnosis visit $t_{\text{dx}}$, with zero human-in-the-loop review overrides and zero synthetic evaluation labels. Intended users are computational neuroimaging and clinical-AI researchers studying how longitudinal evidence timing, modality interplay, and structured agentic deliberation affect progression forecasting.
 
 Rather than treating an LLM as an unconstrained prompt-and-response classifier or injecting synthetic test fixtures, our system enforces a disciplined separation between deterministic numerical tooling and bounded agentic reasoning. Our main contributions are:
 \begin{enumerate}
@@ -157,21 +157,31 @@ Figure~\ref{fig:architecture} illustrates the full event-driven architecture. Fo
 \end{enumerate}
 
 \begin{table}[t]
-\caption{Specialist panel roles, modality scopes, and deterministic tools. In the single-agent ablation (\texttt{lead\_all\_tools=true}), the Lead receives all enabled brief and planning tools directly.}
+\caption{Specialist panel roles, modality scopes, and deterministic tools. In the single-agent ablation, the Lead receives all enabled brief and planning tools directly.}
 \label{tab:roles}
 \vskip 0.08in
 \centering
 \scriptsize
-\begin{tabular}{@{}p{1.8cm}p{1.3cm}p{4.3cm}@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.65cm}>{\raggedright\arraybackslash}p{1.35cm}>{\raggedright\arraybackslash}p{4.35cm}@{}}
 \toprule
 Role & Modalities & Brief \& Check Tools \\
 \midrule
-Neurologist & Clinical & \texttt{diagnosis\_history}, \texttt{cognitive\_profile}, \texttt{cognitive\_trajectory}, \texttt{cross\_modality\_concordance} \\
-Neuropsych. & Clinical & \texttt{cognitive\_profile}, \texttt{cognitive\_trajectory}, \texttt{temporal\_alignment} \\
-Radiologist & sMRI, DTI & \texttt{structural\_atrophy}, \texttt{dti\_regional\_profile}, \texttt{dti\_change\_map}, \texttt{dti\_connectivity}, \texttt{inspect\_region} \\
+Neurologist & Clinical & \texttt{diagnosis\_history} \\
+ & & \texttt{cognitive\_profile}, \texttt{cognitive\_trajectory} \\
+ & & \texttt{cross\_modality\_concordance} \\
+\addlinespace[2pt]
+Neuropsych. & Clinical & \texttt{cognitive\_profile}, \texttt{cognitive\_trajectory} \\
+ & & \texttt{temporal\_alignment} \\
+\addlinespace[2pt]
+Radiologist & sMRI, DTI & \texttt{structural\_atrophy}, \texttt{dti\_regional\_profile} \\
+ & & \texttt{dti\_change\_map}, \texttt{dti\_connectivity}, \texttt{inspect\_region} \\
+\addlinespace[2pt]
 Imaging Tech. & DTI, FC, sMRI & \texttt{dti\_quality}, \texttt{fc\_summary}, \texttt{temporal\_alignment} \\
 \midrule
-Lead Agent & All active & \texttt{diagnosis\_history}, \texttt{temporal\_alignment}, \texttt{cross\_modality\_concordance}, \texttt{audit\_evidence}, \texttt{summarize\_changes}, \texttt{consult\_ROLE} \\
+Lead Agent & All active & \texttt{diagnosis\_history}, \texttt{temporal\_alignment} \\
+ & & \texttt{cross\_modality\_concordance}, \texttt{audit\_evidence} \\
+ & & \texttt{summarize\_changes}, \texttt{consult\_ROLE} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -186,26 +196,26 @@ Because ADNI often records clinical and imaging acquisitions across intermediate
 
 \subsection{Longitudinal Transformer Baseline}
 
-We compare the agentic workflow against a supervised PyTorch \textbf{Longitudinal Transformer} (\texttt{LongitudinalTransformer}) trained on the exact same cohort and 60/20/20 participant split. For each episode, \texttt{build\_episode\_sequences} constructs a strictly causal sequence of up to 24 chronological visit steps ending at $t_{\text{cut}}$, carrying forward each modality's latest \texttt{GroupedBranch} features (including the newly ingested subcortical volumes) alongside per-feature missingness indicators, modality presence/age metadata, latest prior diagnosis one-hot encoding, and a continuous 4D elapsed-time encoding ($\Delta t$ to $t_{\text{cut}}$ and step-to-step $\Delta t$ on linear and log-month scales). All numeric means and standard deviations are fit exclusively on the 167 training participants (\texttt{94} multimodal numeric features, \texttt{step\_dim=204}; \texttt{13} clinical features, \texttt{step\_dim=33}). A 2-layer causal-masked Transformer encoder ($d_{\text{model}}=64$, 4 heads, $\text{FFN}=128$, dropout $0.25$) is trained with AdamW ($\text{lr}=10^{-3}$, weight decay $10^{-2}$, cosine schedule, up to 80 epochs, \texttt{seed=77}) using early stopping on validation log loss, followed by validation-set temperature scaling \citep{guo2017calibration}. We evaluate both four-modality and clinical-only Transformers alongside a \textbf{Last Recorded Diagnosis} carry-forward baseline.
+We compare the agentic workflow against a supervised PyTorch \textbf{Longitudinal Transformer} trained on the identical cohort and 60/20/20 participant split. For each episode, \texttt{build\_episode\_sequences} constructs a strictly causal sequence of up to 24 chronological dates ending at $t_{\text{cut}}$ and restricted to dates on which a diagnosis or at least one active modality arrived (preventing imaging-only timestamps from entering the clinical-only Transformer). Each step carries forward the latest \texttt{GroupedBranch} features (including the newly ingested subcortical volumes) alongside missingness indicators, modality presence/age metadata, latest prior diagnosis one-hot encoding, and a 4D elapsed-time encoding ($\Delta t$ to $t_{\text{cut}}$ and step-to-step $\Delta t$ on linear and log-month scales). Standardization statistics are fit exclusively on the 167 training subjects (94 multimodal numeric features, $\text{step\_dim}=204$; 13 clinical features, $\text{step\_dim}=33$). A 2-layer causal-masked Transformer ($d_{\text{model}}=64$, 4 heads, $\text{FFN}=128$, dropout 0.25) is trained with AdamW ($\text{lr}=10^{-3}$, weight decay $10^{-2}$, cosine schedule, up to 80 epochs, \texttt{seed=77}) using validation-log-loss early stopping and temperature scaling \citep{guo2017calibration}. We evaluate both four-modality and clinical-only Transformers alongside a \textbf{Last Recorded Diagnosis} carry-forward baseline.
 
-\subsection{Stratified 10-Subject Benchmark and Three Ablations}
+\subsection{Retrospective 10-Subject Benchmark and Ablations}
 
-From the 55 held-out test participants, \texttt{select\_agent\_subset} deterministically selects 10 multi-visit participants ($\ge 2$ eligible episodes each; 5 progressors and 5 non-progressors; \texttt{seed=77}), yielding \textbf{33 real episodes} (7 \texttt{CN}, 17 \texttt{MCI}, 9 \texttt{AD}, and 6 worsening transitions across 99 date batches). All LLM variants run locally on a single NVIDIA RTX 4070 Ti (12 GB VRAM) using Ollama \texttt{0.40.19} with \texttt{temperature=0}, \texttt{seed=77}, and \texttt{num\_ctx=16384}:
+From the 55 held-out test participants, \texttt{select\_agent\_subset} deterministically selects 10 multi-visit participants ($\ge 2$ eligible episodes each; 5 progressors and 5 non-progressors; \texttt{seed=77}), ranking candidates by fewest date batches (then fewest episodes) to pick the shortest eligible timelines within each stratum and bound local GPU replay cost. This yields a retrospective benchmark of \textbf{33 repeated episodes} across 10 selected participants (7 \texttt{CN}, 17 \texttt{MCI}, 9 \texttt{AD}, and 6 worsening transitions across 99 date batches). All agentic variants run locally on a single NVIDIA RTX 4070 Ti (12 GB VRAM) via Ollama \texttt{0.40.19} (\texttt{temperature=0}, \texttt{seed=77}, $\texttt{num\_ctx}=16384$); exact configuration keys are documented in \texttt{evaluation/project2/README.md}:
 
 \begin{enumerate}
-  \item \textbf{Main (\texttt{multi\_agent\_qwen3\_8b}):} \texttt{Qwen3-8B} \citep{qwen3_2025} (\texttt{think=false}, digest \texttt{500a1f067a9f}), 4 modalities, 4 specialists, \texttt{peer\_rounds=1}, \texttt{expert\_checks=1}, \texttt{planning.max\_steps=2}, memory and reflection enabled.
-  \item \textbf{Ablation 1 --- Single-Agent (\texttt{single\_agent\_qwen3\_8b}):} Removes all specialists and peer rounds (\texttt{experts=\{\}}, \texttt{peer\_rounds=0}) while enabling \texttt{lead\_all\_tools=true} so the Lead Agent sees the exact same deterministic tool briefs and planning tools across all 4 modalities.
-  \item \textbf{Ablation 2 --- Clinical-Only (\texttt{clinical\_only\_qwen3\_8b}):} Restricts branches and active specialists to clinical data (\texttt{neurologist}, \texttt{neuropsychologist}), keeping the same multi-agent protocol.
-  \item \textbf{Ablation 3 --- Alternative LLM (\texttt{multi\_agent\_gemma3\_12b}):} Replaces \texttt{Qwen3-8B} with \texttt{Gemma3-12B} \citep{gemma3_2025} (digest \texttt{b92b218582c5}) under the identical 4-modality multi-agent configuration.
+  \item \textbf{Main (\texttt{Qwen3-8B} 4-Modality Panel):} Uses \texttt{qwen3:8b} \citep{qwen3_2025} (\texttt{think=false}), all 4 modalities, all 4 specialists, 1 peer round, 1 follow-up check per stage, Lead planning ($\text{max\_steps}=2$), patient memory, and outcome reflection.
+  \item \textbf{Ablation 1 (Single-Agent Lead):} Removes all specialists and peer rounds while enabling \texttt{lead\_all\_tools}, giving the Lead the identical deterministic brief and planning tools across all 4 modalities.
+  \item \textbf{Ablation 2 (Clinical-Only Panel):} Restricts active branches and specialists to clinical evidence (neurologist and neuropsychologist) under the same multi-agent protocol. Because its runner selects the latest eligible \emph{clinical} date on or before $t_{\text{cut}}$, 6 of its 33 forecasts were issued 1--25 days earlier than in the four-modality runs (while evaluating the identical 33 target diagnosis visits).
+  \item \textbf{Ablation 3 (\texttt{Gemma3-12B} Panel):} Replaces \texttt{Qwen3-8B} with \texttt{Gemma3-12B} \citep{gemma3_2025} under the identical four-modality multi-agent configuration.
 \end{enumerate}
 
-We evaluate classification (Accuracy, Balanced Accuracy, Macro F1, Per-Class Recall), probabilistic calibration (Log Loss, Brier Score), progression detection among at-risk \texttt{CN}/\texttt{MCI} episodes ($n=26$: Progression Recall, F1, ROC-AUC), and efficiency/reliability (model requests, input/output tokens, wall-clock seconds, peer messages, tool checks, and provider/planning/tool errors).
+We evaluate classification (Accuracy with exact hit counts, Balanced Accuracy, Macro F1, Per-Class Recall), multi-class probability scores (Log Loss, macro one-vs-rest \textbf{mAUC}), progression detection among at-risk \texttt{CN}/\texttt{MCI} episodes ($n=26$: Progression Recall, F1, ROC-AUC), and efficiency/reliability (requests, tokens, summed per-subject replay time, peer messages, tool checks, and error counts).
 
 \section{Results and Analysis}
 
 \subsection{Full Held-Out Baseline Performance}
 
-Table~\ref{tab:fulltest} summarizes the supervised baselines across all 55 held-out test participants (258 episodes, 17 progressions). Repeating the last diagnosis yields high overall accuracy (0.899) due to class persistence in ADNI, but completely fails to detect clinical progression (0/17). The clinical-only Longitudinal Transformer achieves the best calibration (0.390 log loss, 0.816 progression ROC-AUC) and 5/17 progression recall, whereas adding all imaging branches raises progression recall to 6/17 (0.353) while increasing log loss to 0.518 due to higher feature dimensionality relative to the 742 training episodes.
+Table~\ref{tab:fulltest} summarizes the supervised baselines across all 55 held-out test participants (258 episodes, 17 progressions). Repeating the last diagnosis yields high accuracy (0.899, 232/258) due to class persistence in ADNI, but fails to detect clinical progression (0/17). Restricting the sequence builder to clinical/diagnosis dates, the clinical-only Longitudinal Transformer achieves strong accuracy (0.857, 221/258), the lowest log loss (0.353), and the highest mAUC (0.959) and progression ROC-AUC (0.826) with 6/17 progression recall. Adding all imaging branches preserves 6/17 progression recall while raising log loss to 0.518 (mAUC 0.911), potentially reflecting higher feature dimensionality relative to the 742 training episodes, though our experiment did not isolate dimensionality from imaging noise.
 
 \begin{table}[t]
 \caption{Full held-out ADNI test split performance (55 participants, 258 episodes, 17 worsening transitions).}
@@ -213,14 +223,14 @@ Table~\ref{tab:fulltest} summarizes the supervised baselines across all 55 held-
 \vskip 0.08in
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}lrrrrrr@{}}
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-Baseline & Acc & BalAcc & MacF1 & LogLoss & ProgRec & AUC \\
+Baseline & Acc & BalAcc & MacF1 & LogLoss & mAUC & ProgRec & pAUC \\
 \midrule
-Last Recorded DX     & \textbf{.899} & \textbf{.872} & \textbf{.887} & --- & 0/17 (.00) & --- \\
-Transformer (Clin)   & .845 & .793 & .821 & \textbf{.390} & 5/17 (.29) & \textbf{.816} \\
-Transformer (4-Mod)  & .771 & .762 & .755 & .518 & \textbf{6/17 (.35)} & .748 \\
+Last Recorded DX     & \textbf{.899} & \textbf{.872} & \textbf{.887} & --- & --- & 0/17 (.00) & --- \\
+Transformer (Clin)   & .857 & .811 & .833 & \textbf{.353} & \textbf{.959} & \textbf{6/17 (.35)} & \textbf{.826} \\
+Transformer (4-Mod)  & .771 & .762 & .755 & .518 & .911 & \textbf{6/17 (.35)} & .748 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -228,64 +238,64 @@ Transformer (4-Mod)  & .771 & .762 & .755 & .518 & \textbf{6/17 (.35)} & .748 \\
 \subsection{Agentic System vs.\ Transformer and Ablations}
 
 \begin{table*}[t]
-\caption{Matched comparison on the 10-subject stratified ADNI test subset (33 episodes, 6 progression transitions). Best values per column in bold.}
+\caption{Retrospective comparison on the 10 selected ADNI test participants (33 repeated episodes, 6 progression transitions). Best values per column are bolded. $\dagger$ Clinical-only agents targeted the identical 33 diagnosis visits, but 6 forecasts were issued 1--25 days earlier on the latest clinical event; the clinical-only Transformer predicts on common cutoffs using clinical/diagnosis sequence steps only.}
 \label{tab:subset}
 \vskip 0.08in
 \centering
-\small
-\setlength{\tabcolsep}{4.5pt}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
 \begin{tabular}{@{}lrrrrrrrr@{}}
 \toprule
-System / Variant & Acc & BalAcc & MacF1 & LogLoss & Brier & ProgRec & ProgF1 & ProgAUC \\
+System / Variant & Acc (Hits) & BalAcc & MacF1 & LogLoss & mAUC & ProgRec & ProgF1 & ProgAUC \\
 \midrule
-Last Recorded Diagnosis                      & .758 & .752 & .755 & ---  & ---  & 0/6 (.000) & .000 & --- \\
-Temporal Transformer (4-Modality)            & .636 & .639 & .639 & .947 & .562 & 1/6 (.167) & .286 & \textbf{.858} \\
-Temporal Transformer (Clinical Only)         & .758 & .717 & .739 & .808 & .415 & 2/6 (.333) & .500 & .825 \\
+Last Recorded Diagnosis                      & .758 (25/33) & .752 & .755 & ---  & ---  & 0/6 (.000) & .000 & --- \\
+Temporal Transformer (4-Modality)            & .636 (21/33) & .639 & .639 & .947 & .832 & 1/6 (.167) & .286 & \textbf{.858} \\
+Temporal Transformer (Clinical Only)         & .758 (25/33) & .717 & .739 & .756 & \textbf{.901} & 2/6 (.333) & .500 & .842 \\
 \midrule
-\textbf{Multi-Agent 4-Modality (\texttt{Qwen3-8B}) [Main]} & \textbf{.788} & \textbf{.772} & .775 & .762 & .403 & 1/6 (.167) & .286 & .554 \\
-Single-Agent Lead-Only (\texttt{Qwen3-8B}) [Abl.\ 1]       & .697 & .640 & .659 & .917 & .475 & 2/6 (.333) & .364 & .513 \\
-Multi-Agent Clinical-Only (\texttt{Qwen3-8B}) [Abl.\ 2]    & \textbf{.788} & \textbf{.772} & \textbf{.781} & \textbf{.588} & \textbf{.324} & 1/6 (.167) & .286 & .717 \\
-Multi-Agent 4-Modality (\texttt{Gemma3-12B}) [Abl.\ 3]     & .667 & .578 & .591 & .874 & .500 & \textbf{3/6 (.500)} & \textbf{.600} & .692 \\
+\textbf{Multi-Agent 4-Modality (\texttt{Qwen3-8B}) [Main]} & \textbf{.788 (26/33)} & \textbf{.772} & .775 & .762 & .834 & 1/6 (.167) & .286 & .554 \\
+Single-Agent Lead-Only (\texttt{Qwen3-8B}) [Abl.\ 1]       & .697 (23/33) & .640 & .659 & .917 & .776 & 2/6 (.333) & .364 & .513 \\
+Multi-Agent Clinical-Only (\texttt{Qwen3-8B}) [Abl.\ 2]$\dagger$ & \textbf{.788 (26/33)} & \textbf{.772} & \textbf{.781} & \textbf{.588} & \textbf{.901} & 1/6 (.167) & .286 & .717 \\
+Multi-Agent 4-Modality (\texttt{Gemma3-12B}) [Abl.\ 3]     & .667 (22/33) & .578 & .591 & .874 & .832 & \textbf{3/6 (.500)} & \textbf{.600} & .688 \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{figures/fig_performance_comparison.pdf}
-\caption{Matched 10-subject real-ADNI comparison ($n=33$ episodes). (a) Multi-agent \texttt{Qwen3-8B} configurations achieve the highest overall accuracy (0.788), balanced accuracy (0.772), and macro F1 (0.781), while \texttt{Gemma3-12B} reaches the highest progression recall (0.50). (b) Probabilistic calibration errors show \texttt{Clinical-Only Qwen3-8B} (0.588 log loss) and \texttt{Multi-Agent Qwen3-8B} (0.762) outperforming both \texttt{Single-Agent} (0.917) and \texttt{Transformer 4-Mod} (0.947).}
+\includegraphics[width=0.90\textwidth]{figures/fig_performance_comparison.pdf}
+\caption{Matched 10-subject real-ADNI comparison ($n=33$ episodes). (a) Multi-agent \texttt{Qwen3-8B} configurations achieve 0.788 accuracy (26/33) and 0.772 balanced accuracy, while \texttt{Gemma3-12B} reaches 3/6 progression recall (0.50). (b--c) Multi-class ROC-AUC (\texttt{mAUC}) and log loss show \texttt{Clinical-Only Qwen3-8B} (0.901 \texttt{mAUC}, 0.588 log loss) and \texttt{Trans.\ (Clin)} (0.901 \texttt{mAUC}, 0.756 log loss) ahead of \texttt{Single-Agent} (0.776 \texttt{mAUC}, 0.917 log loss) and \texttt{Transformer 4-Mod} (0.832 \texttt{mAUC}, 0.947 log loss).}
 \label{fig:perf}
 \end{figure*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.94\textwidth]{figures/fig_confusion_matrices.pdf}
+\includegraphics[width=0.88\textwidth]{figures/fig_confusion_matrices.pdf}
 \caption{Confusion matrices on the 10-subject real-ADNI test subset ($n=33$). Multi-agent \texttt{Qwen3-8B} balances \texttt{CN} (71\%), \texttt{MCI} (82\%), and \texttt{AD} (78\%) recall, whereas \texttt{Gemma3-12B} shifts predictions heavily toward \texttt{MCI} (94\% \texttt{MCI} recall, 22\% \texttt{AD} recall).}
 \label{fig:cm}
 \end{figure*}
 
-Table~\ref{tab:subset}, Figure~\ref{fig:perf}, and Figure~\ref{fig:cm} present the matched evaluation on the 10-subject stratified subset:
+Table~\ref{tab:subset}, Figure~\ref{fig:perf}, and Figure~\ref{fig:cm} present the retrospective evaluation on the 10 selected test participants:
 
-\textbf{Multi-Agent vs.\ Temporal Transformer:} With zero task-specific training on the target cohort, \texttt{multi\_agent\_qwen3\_8b} outperforms the 4-modality Longitudinal Transformer by \textbf{+15.2 pp} accuracy (0.788 vs.\ 0.636), \textbf{+13.3 pp} balanced accuracy (0.772 vs.\ 0.639), and \textbf{$-$0.185} log loss (0.762 vs.\ 0.947), and also exceeds the clinical-only Transformer on accuracy (0.788 vs.\ 0.758), balanced accuracy (0.772 vs.\ 0.717), and log loss (0.762 vs.\ 0.808). Notably, the Transformers retain stronger continuous progression ranking (ROC-AUC 0.825--0.858 vs.\ 0.554--0.717) because small local LLMs tend to emit discrete template probabilities (e.g., 0.98 or 0.60) rather than finely graded risk scores.
+\textbf{Multi-Agent vs.\ Temporal Transformer:} With zero task-specific training on the target cohort, the four-modality \texttt{Qwen3-8B} panel reaches 26/33 accuracy (0.788) vs.\ 21/33 (0.636) for the 4-modality Transformer, 25/33 (0.758) for the clinical-only Transformer, and 25/33 (0.758) for repeating the previous diagnosis, alongside 0.772 balanced accuracy (vs.\ 0.639 / 0.717), 0.834 \texttt{mAUC}, and 0.762 log loss (vs.\ 0.947 / 0.756). Notably, the Transformers retain stronger continuous progression ranking (ROC-AUC 0.842--0.858 vs.\ 0.554--0.717) because small local LLMs emit coarse discrete template probabilities (e.g., 0.98 or 0.60) rather than finely graded risk scores.
 
-\textbf{Ablation 1 --- Multi-Agent vs.\ Single-Agent:} Giving a single Lead Agent the exact same deterministic tools (\texttt{lead\_all\_tools=true}) degrades accuracy from 0.788 to 0.697 ($-9.1$ pp), balanced accuracy from 0.772 to 0.640 ($-13.2$ pp), and log loss from 0.762 to 0.917. As shown in Figure~\ref{fig:cm}, the single Lead collapses \texttt{CN} recall to 43\% (4/7 \texttt{CN} visits misclassified as \texttt{MCI}) when forced to synthesize 9 tool briefs simultaneously without specialist decomposition and peer cross-checking.
+\textbf{Ablation 1 (Multi-Agent vs.\ Single-Agent):} Giving a single Lead Agent the identical deterministic tools (\texttt{lead\_all\_tools}) degrades accuracy from 26/33 (0.788) to 23/33 (0.697), balanced accuracy from 0.772 to 0.640 ($-13.2$ pp), \texttt{mAUC} from 0.834 to 0.776, and log loss from 0.762 to 0.917. As shown in Figure~\ref{fig:cm}, the single Lead collapses \texttt{CN} recall to 43\% (4/7 \texttt{CN} visits misclassified as \texttt{MCI}) when forced to synthesize 9 tool briefs at once without specialist decomposition or peer checks.
 
-\textbf{Ablation 2 --- Four Modalities vs.\ Clinical-Only:} Restricting the panel to clinical evidence (\texttt{clinical\_only\_qwen3\_8b}) preserves identical accuracy (0.788) and balanced accuracy (0.772) while improving macro F1 (0.781), log loss (\textbf{0.588}), Brier score (\textbf{0.324}), and progression ROC-AUC (0.717). This mirrors the Transformer baseline: longitudinal cognitive/functional trajectories carry the primary short-term signal, whereas unadjusted multi-scanner neuroimaging deviations can dilute confidence calibration in small-sample cohorts.
+\textbf{Ablation 2 (Four Modalities vs.\ Clinical-Only):} Restricting the panel to clinical evidence matches 26/33 accuracy (0.788) and 0.772 balanced accuracy while improving macro F1 (0.781), \texttt{mAUC} (\textbf{0.901}), log loss (\textbf{0.588}), and progression ROC-AUC (0.717), though 6 of its 33 forecasts were issued 1--25 days earlier. This mirrors the Transformer baseline: longitudinal cognitive/functional trajectories carry the strongest short-term signal, whereas unadjusted neuroimaging features can hurt probability scores in small-sample cohorts.
 
-\textbf{Ablation 3 --- \texttt{Qwen3-8B} vs.\ \texttt{Gemma3-12B}:} Switching the backbone to \texttt{Gemma3-12B} boosts progression recall to \textbf{3/6 (50.0\%)} and progression F1 to \textbf{0.600}, and cuts provider errors to 1/635 calls. However, \texttt{Gemma3-12B} exhibits a strong \texttt{MCI} prior bias (94\% \texttt{MCI} recall), misclassifying 7/9 \texttt{AD} episodes as \texttt{MCI} and lowering overall accuracy to 0.667.
+\textbf{Ablation 3 (\texttt{Qwen3-8B} vs.\ \texttt{Gemma3-12B}):} Switching to \texttt{Gemma3-12B} triples progression recall relative to the \texttt{Qwen3-8B} panel (\textbf{3/6} vs.\ 1/6; 50.0\%, progression F1 \textbf{0.600}) and cuts provider errors to 1/635 calls. However, \texttt{Gemma3-12B} exhibits a strong \texttt{MCI} prior bias (94\% \texttt{MCI} recall), misclassifying 7/9 \texttt{AD} episodes as \texttt{MCI} and lowering accuracy to 22/33 (0.667) and balanced accuracy to 0.578.
 
 \subsection{Efficiency, Collaboration, and Cost Trade-Offs}
 
 \begin{table}[t]
-\caption{Efficiency, collaboration activity, and execution errors across the 10-subject replay (totals across all 10 subjects).}
+\caption{Efficiency, collaboration activity, and execution errors across the 10-subject replay (Replay(s) sums per-subject wall-clock replay times across the 10 subjects).}
 \label{tab:efficiency}
 \vskip 0.08in
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3.3pt}
+\setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-Variant & Reqs & Tok(M) & Time(s) & Peers & Chk & Err(P/Pl/T) \\
+Variant & Reqs & Tok(M) & Replay(s) & Peers & Chk & Err(P/Pl/T) \\
 \midrule
 Multi-Agent \texttt{Qwen3-8B}  & 637 & 2.58 & 3,942 & 374 & 82 & 5/1/0 \\
 Single-Agent \texttt{Qwen3-8B} & 135 & 0.65 & 615   & 0   & 0  & 1/0/0 \\
@@ -297,28 +307,28 @@ Multi-Agent \texttt{Gemma3-12B}& 635 & 2.79 & 4,598 & 267 & 72 & 1/0/0 \\
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.90\textwidth]{figures/fig_efficiency_and_subjects.pdf}
-\caption{(a) Balanced accuracy vs.\ wall-clock runtime (log scale; bubble area proportional to total tokens). \texttt{Multi-Agent Qwen3-8B} and \texttt{Clin-Only Qwen3-8B} dominate the high-accuracy frontier at $3.2\times$--$6.4\times$ the compute cost of \texttt{Single-Agent} and $>80\times$ the inference cost of the GPU Transformer. (b) Per-subject episode correctness across all 10 anonymized test subjects.}
+\includegraphics[width=0.87\textwidth]{figures/fig_efficiency_and_subjects.pdf}
+\caption{(a) Balanced accuracy vs.\ summed per-subject agent replay time (log scale; bubble area proportional to exact total tokens). \texttt{Multi-Agent Qwen3-8B} and \texttt{Clin-Only Qwen3-8B} exceed the single-agent and Transformer balanced-accuracy reference lines at $3.2\times$--$6.4\times$ the replay time of \texttt{Single-Agent}. (b) Per-subject correctness across the 10 anonymized test participants (\texttt{S15}--\texttt{S54}).}
 \label{fig:eff}
 \end{figure*}
 
-Table~\ref{tab:efficiency} and Figure~\ref{fig:eff} quantify the accuracy--compute trade-off. \texttt{Multi-Agent Qwen3-8B} requires $4.7\times$ more requests (637 vs.\ 135) and $6.4\times$ longer runtime (3,942s vs.\ 615s) than \texttt{Single-Agent Qwen3-8B} to gain +13.2 pp balanced accuracy, while \texttt{Clinical-Only Qwen3-8B} captures the same accuracy gain at roughly half the token and time cost of the 4-modality panel.
+Table~\ref{tab:efficiency} and Figure~\ref{fig:eff} quantify the accuracy--compute trade-off across the four agentic replays. \texttt{Multi-Agent Qwen3-8B} requires $4.7\times$ more requests (637 vs.\ 135) and $6.4\times$ longer summed replay time (3,942s vs.\ 615s) than \texttt{Single-Agent Qwen3-8B} to gain +13.2 pp balanced accuracy, whereas \texttt{Clinical-Only Qwen3-8B} matches that accuracy at roughly half the token and time cost of the 4-modality panel. (For context, end-to-end Transformer sequence building, training, calibration, and full-test evaluation completed in 13.6--20.0s on the same GPU, though per-episode inference time was not timed separately.)
 
 \section{Case Studies, Execution Failures, and Limitations}
 
 \subsection{Representative Anonymized Case Studies}
 
-\textbf{Success Case (\texttt{subject\_01}, \texttt{multi\_agent\_qwen3\_8b}, 3/3 correct, log loss 0.020):} Across three annual episodes (\texttt{2019--2021}), the newly ingested subcortical sMRI tool (\texttt{StructuralAtrophy}) computed eTIV-normalized hippocampal ($z = -1.44$) and amygdala ($z = -1.83$) atrophy alongside ventricular enlargement ($z = +2.18$) and reduced cortical thickness ($z = -2.16$). After an initial episode with sparse longitudinal deltas, the radiologist updated its stance to \texttt{progressing} on Episode 2 while the neurologist and neuropsychologist exchanged targeted \texttt{request\_recheck} peer messages referencing exact \texttt{MMSE} and \texttt{MOCA} IDs; the Lead integrated these reports to predict \texttt{AD} with $\mathbf{p}=[0.01, 0.01, 0.98]$ across all 3 episodes (0 errors). By contrast, \texttt{Gemma3-12B} misclassified all 3 visits of \texttt{subject\_01} as \texttt{MCI} (0/3, Figure~\ref{fig:eff}b).
+\textbf{Stable Multimodal Confirmation (\texttt{subject\_15}, 3/3 correct, log loss 0.020):} Across three annual episodes (\texttt{2019--2021}), all true transitions are \texttt{AD} $\rightarrow$ \texttt{AD}, which the carry-forward baseline also predicts 3/3. Rather than demonstrating progression detection, this trace illustrates cross-modal grounding with our newly ingested subcortical volumes: \texttt{StructuralAtrophy} reported eTIV-normalized hippocampal ($z = -1.44$) and amygdala ($z = -1.83$) atrophy alongside ventricular enlargement ($z = +2.18$) and reduced cortical thickness ($z = -2.16$), while specialists exchanged \texttt{request\_recheck} peer messages citing exact \texttt{MMSE} and \texttt{MOCA} IDs. The \texttt{Qwen3-8B} panel predicted \texttt{AD} with $\mathbf{p}=[0.01, 0.01, 0.98]$ on all 3 visits, whereas \texttt{Gemma3-12B} drifted to \texttt{MCI} on all 3 visits (0/3, \texttt{S15} in Figure~\ref{fig:eff}b).
 
-\textbf{Failure / Reversion Case (\texttt{subject\_02}, \texttt{multi\_agent\_qwen3\_8b}, 1/3 correct):} \texttt{subject\_02} exhibited an oscillating clinical trajectory (\texttt{MCI} $\rightarrow$ \texttt{CN} $\rightarrow$ \texttt{MCI} $\rightarrow$ \texttt{CN}) accompanied by unavailable DTI tractography (\texttt{dti:subject\_02\_2018-07-05}). The neuropsychologist flagged possible cognitive practice effects via peer \texttt{challenge} messages and correctly shifted to \texttt{progressing} before Episode 2, allowing the Lead to predict the true \texttt{CN} $\rightarrow$ \texttt{MCI} conversion ($\mathbf{p}=[0.25, 0.60, 0.15]$, log loss 0.511). However, in Episodes 1 and 3, mild persistent MRI/DTI atrophy led the Lead to retain \texttt{MCI} when the clinical diagnosis reverted to \texttt{CN}.
+\textbf{Oscillating Trajectory and Prediction Inertia (\texttt{subject\_19}, 1/3 correct):} \texttt{subject\_19} exhibits an oscillating clinical course (\texttt{MCI} $\rightarrow$ \texttt{CN} $\rightarrow$ \texttt{MCI} $\rightarrow$ \texttt{CN}) with incomplete DTI tractography (\texttt{dti:subject\_19\_2018-07-05}). Although the neuropsychologist raised possible practice effects on Episode 1 and cognitive worsening on Episode 2 via peer \texttt{challenge} messages, the \texttt{Qwen3-8B} Lead emitted the \emph{exact same} \texttt{MCI} prediction and probability vector ($\mathbf{p}=[0.25, 0.60, 0.15]$) on all three visits. Consequently, matching Episode 2's \texttt{CN} $\rightarrow$ \texttt{MCI} label reflects persistent prediction inertia (likely reinforced by mild structural atrophy) rather than evidence that peer exchange changed the forecast, causing errors when Episodes 1 and 3 reverted to \texttt{CN}. Across the cohort (\texttt{S26*}, \texttt{S39*}, \texttt{S53*}), \texttt{Multi-Agent Qwen3-8B} outperformed \texttt{Single-Agent} overall (26/33 vs.\ 23/33) primarily by avoiding 3 false \texttt{MCI} alarms on stable \texttt{CN} visits (\texttt{S39*}: 3/4 vs.\ 1/4) and updating faster after post-conversion diagnoses (\texttt{S26*}: 3/5 vs.\ 2/5; \texttt{S53*}: 2/3 vs.\ 1/3).
 
 \subsection{Execution Failure Audit}
 
-Across all 1,811 LLM calls in the four runs, \textbf{tool execution errors were 0} and \textbf{planning errors were 1} (a single citation-boundary error in \texttt{multi\_agent\_qwen3\_8b}). Provider/validation errors totaled 13 across all variants ($0.72\%$: 5 in \texttt{multi\_agent\_qwen3\_8b}, 1 in \texttt{single\_agent\_qwen3\_8b}, 6 in \texttt{clinical\_only\_qwen3\_8b}, and 1 in \texttt{multi\_agent\_gemma3\_12b}). Inspecting the SQLite logs confirms two exact failure modes: (1) 11 citation-boundary rejections where an agent cited an unrevealed/invalid \texttt{evidence\_id} (mostly inside peer messages or reflections) caught by \texttt{normalize\_report}, and (2) 3 JSON truncation errors in \texttt{Qwen3-8B} even after the one-shot bounded retry. In every case, the engine logged the exact exception and applied its deterministic fallback without halting the timeline.
+Across all 1,811 LLM calls in the four runs, \textbf{tool execution errors were 0} and \textbf{planning errors were 1}, while provider/validation errors totaled 13 ($0.72\%$: 5 in 4-modality \texttt{Qwen3-8B}, 1 in single-agent \texttt{Qwen3-8B}, 6 in clinical-only \texttt{Qwen3-8B}, and 1 in \texttt{Gemma3-12B}). Auditing all 14 error rows directly in the SQLite logs yields an exact three-way breakdown: (1) \textbf{9} specialist or Lead report/peer-message citation-boundary rejections (\texttt{message} rows with \texttt{valid=false} citing an unrevealed or invalid \texttt{evidence\_id}), (2) \textbf{1} Lead planner citation-boundary rejection (\texttt{plan\_error}), and (3) \textbf{4} JSON parse errors (\texttt{JSONDecodeError: Unterminated string}) in \texttt{Qwen3-8B} after bounded retry. Critically, two of the 9 report citation errors occurred at the final \texttt{release} Lead step---\texttt{subject\_31} Episode 2 in multi-agent \texttt{Qwen3-8B} and \texttt{subject\_15} Episode 1 in single-agent \texttt{Qwen3-8B}---causing the engine's deterministic fallback to carry forward the previous diagnosis (\texttt{AD}, $\mathbf{p}=[0.10, 0.10, 0.80]$), which entered the primary episode scores (both happened to match true \texttt{AD} $\rightarrow$ \texttt{AD} visits).
 
 \subsection{Limitations and Future Scaling}
 
-First, while our Transformer baselines cover all 55 test participants ($n=258$ episodes), the full multi-date agentic comparison covers a 10-subject stratified subset ($n=33$ episodes, 6 progressions) due to local single-GPU latency ($\sim$2.9 hours total across all 4 variants on an RTX 4070 Ti); scaling to all 55 test subjects is estimated at $\sim$17 hours locally and is supported directly via \texttt{--all-test-subjects}. Second, our \texttt{CN} reference norms are not adjusted for age, sex, or scanner site, and the AAL116 index-to-region mapping remains unverified locally (\texttt{atlas\_labels\_verified=false}). Finally, \texttt{Qwen3-8B} emits coarse discrete probabilities that hurt progression ROC-AUC relative to the Transformer; combining learned temporal encoders with specialist deliberation is a promising next step.
+First, while our Transformer baselines cover all 55 test participants ($n=258$ episodes), the full multi-date agentic benchmark covers a 10-participant selected subset ($n=33$ repeated episodes, 6 progressions) biased toward shorter timelines due to local single-GPU latency ($\sim$2.9 hours total across all 4 agent runs on an RTX 4070 Ti); full 55-subject agentic execution is estimated at $\sim$17 hours locally and is supported via \texttt{--all-test-subjects}. Second, six episodes of the clinical-only agent ablation ran 1--25 days earlier than the four-modality runs, and two final Lead fallbacks entered the primary scores as audited above. Third, our \texttt{CN} reference norms are not adjusted for age, sex, or scanner site, and the AAL116 index-to-region mapping remains unverified locally. Finally, \texttt{Qwen3-8B} emits coarse discrete probabilities that hurt progression ROC-AUC relative to the Transformer; combining learned temporal encoders with specialist deliberation is a promising next step.
 
 \section{Contributions and Acknowledgments}
 
