@@ -1,55 +1,51 @@
 # Project 2 evaluation results
 
-See the [evaluation protocol](../../docs/PROJECT2_EVALUATION.md) for inputs, cohort rules, exact commands, and provider settings.
+See the [evaluation protocol](../../docs/PROJECT2_EVALUATION.md) for inputs, cohort rules, exact commands, and provider settings. All metrics below come strictly from real ADNI participants and real `DXSUM` diagnoses (`CN`, `MCI`, `AD`), with zero synthetic data and zero human-in-the-loop review flags.
 
-## Held-out next-diagnosis forecasts
+## 1. Full held-out ADNI test split (55 participants, 258 episodes, 17 progressions)
 
-Both probability models used the same 258 test episodes from 55 participants. The cohort contained 278 participants and 1,243 eligible episodes. The training and validation groups contained 167 and 56 participants, respectively.
+The matched four-modality ADNI cohort contains 278 participants (1,243 eligible episodes), split 60/20/20 by participant (`seed=77`: 167 train, 56 validation, 55 test). Both Temporal Transformers were trained on GPU (`LongitudinalTransformer`, `seed=77`) using strictly past-only chronological visit sequences and validation temperature scaling.
 
-| Predictor | Balanced accuracy | Macro F1 | Log loss | Brier score | Progression recall |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Last recorded diagnosis | .872 | .887 | — | — | 0/17 |
-| Clinical-only logistic regression | .797 | .819 | .433 | .214 | 3/17 |
-| Four-modality logistic regression | .813 | .836 | .393 | .215 | 6/17 |
+| Baseline | Accuracy | Balanced Acc | Macro F1 | Log Loss | Brier | Prog. Recall | Prog. ROC-AUC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Last recorded diagnosis | .899 | .872 | .887 | — | — | 0/17 (.000) | — |
+| Temporal Transformer (Clinical only) | .845 | .793 | .821 | .390 | .228 | 5/17 (.294) | .816 |
+| Temporal Transformer (4-Modality) | .771 | .762 | .755 | .518 | .319 | 6/17 (.353) | .748 |
 
-Adding the imaging features lowered held-out log loss by .041. The paired participant-bootstrap 95% interval for the multimodal-minus-clinical difference was −.170 to .048. Repeating the prior diagnosis produced the highest balanced accuracy and macro F1 while identifying no worsening episodes. The multimodal model found six of the 17 worsening episodes and had lower progression ROC AUC than the clinical-only model (.810 versus .818). The last-diagnosis baseline supplied hard labels, so probability metrics are omitted for it.
+## 2. Matched 10-subject stratified test subset (33 episodes, 6 progressions)
 
-[Full numerical metrics and cohort audit](predictor_metrics.json)
+Ten multi-visit held-out test participants (5 progressors, 5 non-progressors; 33 episodes: 7 `CN`, 17 `MCI`, 9 `AD`, 6 worsening transitions) were replayed chronologically with post-diagnosis reflection across visits (`forecast_days` scheduling at exact pre-outcome episode cutoffs). All agentic variants run under Option A (the Lead Agent directly outputs `predicted_diagnosis` and normalized class probabilities).
 
-## Qwen3 4B controlled benchmark
+| System / Variant | Accuracy | Balanced Acc | Macro F1 | Log Loss | Brier | Prog. Recall | Prog. ROC-AUC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Last recorded diagnosis | .758 | .752 | .755 | — | — | 0/6 (.000) | — |
+| Temporal Transformer (4-Modality) | .636 | .639 | .639 | .947 | .562 | 1/6 (.167) | .858 |
+| Temporal Transformer (Clinical only) | .758 | .717 | .739 | .808 | .415 | 2/6 (.333) | .825 |
+| **Multi-Agent 4-Modality (`qwen3:8b`) [Main]** | **.788** | **.772** | .775 | .762 | .403 | 1/6 (.167) | .554 |
+| Single-Agent Lead-Only (`qwen3:8b`) [Ablation 1] | .697 | .640 | .659 | .917 | .475 | 2/6 (.333) | .513 |
+| Multi-Agent Clinical-Only (`qwen3:8b`) [Ablation 2] | **.788** | **.772** | **.781** | **.588** | **.324** | 1/6 (.167) | .717 |
+| Multi-Agent 4-Modality (`gemma3:12b`) [Ablation 3] | .667 | .578 | .591 | .874 | .500 | **3/6 (.500)** | .692 |
 
-The five configurations replayed the same 16 synthetic timelines. The benchmark had 46 scorable numeric findings and eight cases marked for review. Precision requires the correct value and both source IDs when a change is claimed.
+## 3. Workflow efficiency and reliability (10-subject replay)
 
-| Variant | Correct findings | Precision | Missed reviews | Unnecessary reviews | Model requests | Total tokens |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Full panel | 34/46 | 97% | 0/8 | 8/8 | 724 | 1,949,881 |
-| Lead only | 33/46 | 100% | 3/8 | 0/8 | 145 | 348,850 |
-| No peer discussion | 32/46 | 94% | 4/8 | 5/8 | 518 | 1,294,387 |
-| No patient report memory | 44/46 | 98% | 4/8 | 0/8 | 743 | 1,578,176 |
-| No requested specialist checks | 37/46 | 100% | 0/8 | 8/8 | 574 | 1,511,503 |
+| Variant | Model Requests | Input Tokens | Output Tokens | Elapsed (s) | Peer Messages | Expert Checks | Errors (Prov / Plan / Tool) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Multi-Agent 4-Modality (`qwen3:8b`) | 637 | 2,380,340 | 197,659 | 3,942.5 | 374 | 82 | 5 / 1 / 0 |
+| Single-Agent Lead-Only (`qwen3:8b`) | 135 | 630,700 | 24,015 | 615.0 | 0 | 0 | 1 / 0 / 0 |
+| Multi-Agent Clinical-Only (`qwen3:8b`) | 404 | 1,320,413 | 95,876 | 1,986.4 | 122 | 48 | 6 / 0 / 0 |
+| Multi-Agent 4-Modality (`gemma3:12b`) | 635 | 2,596,977 | 198,641 | 4,597.9 | 267 | 72 | 1 / 0 / 0 |
 
-### Main observations
+### Key findings
 
-- The full panel caught every required review and also flagged all eight cases where the reference called for release. Every unnecessary flag included an unresolved specialist concern. Lead-only saved about 80% of model requests and made no unnecessary referrals, while missing three required reviews.
-- Removing patient report memory produced the most correct findings (44 of 46) and zero unnecessary referrals, with four missed reviews. This variant made slightly more calls than the full panel but used fewer tokens.
-- Disabling requested specialist checks preserved the full panel’s review outcomes and improved correct findings from 34 to 37 with 150 fewer requests. Disabling peer rounds reduced unnecessary referrals from eight to five and missed four required reviews.
-- The no-memory run had two rejected reports because their peer messages cited unknown or unrevealed evidence IDs. The validation failures remain in the audit trail.
+- **Multi-agent vs. Temporal Transformer baseline:** On the identical 10-subject, 33-episode test set, `multi_agent_qwen3_8b` outperformed both supervised `LongitudinalTransformer` baselines on accuracy (**.788** vs. .636 multimodal / .758 clinical), balanced accuracy (**.772** vs. .639 / .717), macro F1 (.775 vs. .639 / .739), and log loss (.762 vs. .947 / .808), while requiring zero task-specific gradient training on the target split.
+- **Ablation 1 (Multi-agent vs. single-agent):** Giving a single Lead agent (`single_agent_qwen3_8b`) the exact same deterministic tools (`lead_all_tools=True`) cut requests by ~79% (135 vs. 637) and runtime by ~84% (615s vs. 3,942s), but dropped accuracy from .788 to .697 (−9.1 pp) and balanced accuracy from .772 to .640 (−13.2 pp).
+- **Ablation 2 (4-modality vs. clinical-only):** `clinical_only_qwen3_8b` matched 4-modality accuracy (.788) and balanced accuracy (.772) while improving probability calibration (log loss **.588** vs. .762, Brier **.324** vs. .403) with 37% fewer requests (404 vs. 637). This mirrors the Transformer baseline, where clinical-only outperformed 4-modality on overall calibration on this cohort size.
+- **Ablation 3 (LLM backbone — `qwen3:8b` vs. `gemma3:12b`):** `gemma3:12b` achieved near-perfect schema adherence (1 provider error / 635 calls) and the highest progression recall (**3/6 = .500**), but over-predicted `MCI` (0.941 MCI recall vs. 0.222 AD recall), lowering overall balanced accuracy (.578 vs. .772).
 
-Elapsed times, request failures, retries, peer messages, and the per-case comparison are in the [full agent results](agent_metrics.json). Per-case times include concurrent scheduling on the local GPU.
+## Shareable anonymized artifacts
 
-## Descriptive held-out replay
-
-| Variant | Correct next labels | Forecasts flagged for review | Model requests |
-| --- | ---: | ---: | ---: |
-| Full panel | 3/4 | 3/4 | 465 |
-| Lead only | 3/4 | 2/4 | 100 |
-
-Both variants produced identical probabilities on every update with the frozen four-modality model. Correct next labels count the highest-probability class on all four cases, including forecasts flagged for review. Two full-panel reports were rejected for citation validation errors. The intentionally selected cases were used to check transfer and runtime. [Held-out aggregate](held_out_agent_metrics.json)
-
-## Shareable inputs and audit evidence
-
-- [Synthetic timelines and frozen answer key](synthetic_cases.json)
-- [Experiment settings and model digest](synthetic_experiment.json)
-- [Failure case audit log](synthetic_failure_log.json) for full_panel on synthetic-decline-1
-- [Provider error case audit log](synthetic_provider_error_log.json) for no_memory on synthetic-quality-2
-- [Success case audit log](synthetic_success_log.json) for full_panel on synthetic-discordant-3
+- [Numerical baseline metrics and cohort audit](baseline_metrics.json)
+- [Real-ADNI 10-subject agentic benchmark metrics](agent_metrics.json)
+- [Experiment settings, Ollama version, and model digests](experiment_manifest.json)
+- [Representative success trace](representative_success_trace.json) (`multi_agent_qwen3_8b`, anonymized)
+- [Representative failure trace](representative_failure_trace.json) (`multi_agent_qwen3_8b`, anonymized)

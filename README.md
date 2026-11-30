@@ -2,7 +2,7 @@
 
 **Authors:** Mahdi Moghaddami and Brett Piggott
 
-A longitudinal research workflow for processing clinical and medical-imaging evidence as it becomes available. A lead agent coordinates specialist reports, bounded peer discussion, patient-local memory, and tool checks. Forecasts are saved before later diagnoses are revealed.
+A longitudinal research workflow for processing clinical and medical-imaging evidence as it becomes available. A lead agent coordinates specialist reports, bounded peer discussion, patient-local memory, deterministic evidence tools, and outcome reflection to directly predict the next diagnosis (`CN`, `MCI`, or `AD`) before later diagnoses are revealed.
 
 ## Repository structure
 
@@ -41,7 +41,7 @@ The implementation package retains the name `agentic_ad`. The command `agentic-a
 
 Python 3.10 or newer is required. `.python-version` selects Python 3.13 for local development. The core workflow has no third-party Python dependencies; training dependencies are optional.
 
-For the course experiments, see the [Project 2 evaluation protocol](docs/PROJECT2_EVALUATION.md) for the cohort audit, matched predictor baselines, three agent ablations, and evidence export commands.
+For the course experiments, see the [Project 2 evaluation protocol](docs/PROJECT2_EVALUATION.md) and [Project 2 results](evaluation/project2/README.md) for the 278-participant ADNI cohort audit, Temporal Transformer baseline, real-ADNI 10-subject multi-agent ablations (`qwen3:8b`, `gemma3:12b`), and anonymized evidence export commands.
 
 From the repository root in PowerShell:
 
@@ -69,16 +69,16 @@ Use a fresh output filename for each run. Saved runs are not overwritten.
 .\.venv\Scripts\python.exe -m agentic_ad_progression trace --run runs\demo.sqlite --out runs\demo_trace
 ```
 
-For local language-model execution, start Ollama and install `qwen3:4b`:
+For local language-model execution, start Ollama and pull `qwen3:8b` (and optionally `gemma3:12b`):
 
 ```powershell
-ollama pull qwen3:4b
+ollama pull qwen3:8b
 .\.venv\Scripts\python.exe -m agentic_ad_progression demo --provider ollama --scenario changing --out runs\ollama_demo.sqlite
 ```
 
-The Ollama demo defaults to Qwen3 4B, explicit thinking disabled, and a maximum of four optional tool actions per update. `--model`, `--max-steps`, `--no-planning`, and `--planner rules` support controlled workflow comparisons. The original `python -m agentic_ad` interface remains available after installation.
+The Ollama demo defaults to Qwen3 8B (`think=false`), bounded replanning (`max_steps=4`), and pure-agentic Lead diagnosis prediction (Option A). `--model`, `--max-steps`, `--no-planning`, and `--planner rules` support controlled workflow comparisons. The original `python -m agentic_ad` interface remains available after installation.
 
-Demo scenarios are synthetic. Their numerical probabilities are preset placeholders, not trained clinical predictions. Real-data replay requires explicit event inputs and a configuration; the default `configs/ollama.json` expects a separately trained predictor artifact.
+Demo scenarios are synthetic workflow smoke tests. Real-data evaluation uses the matched ADNI scripts (`scripts/run_project2_transformer.py` and `scripts/run_project2_agents.py`).
 
 ## Functional-connectivity data
 
@@ -96,7 +96,7 @@ Files contain Pearson and partial-correlation matrices, regional time series, AL
 `agentic_ad.imaging` imports derived FC and structural-MRI measurements as dated events. It does not process raw images. FC and sMRI are separate optional numeric branches; no trained multimodal imaging model is bundled.
 
 - **FC:** choose one atlas. Pearson/partial-correlation summaries, per-region mean absolute connectivity, ALFF/fALFF, coverage and motion fields are imported. Invalid regions are excluded. Full matrices and time series remain in the NPZ source files; the current numeric branch does not consume every matrix edge.
-- **sMRI:** global FreeSurfer measurements and the 200-region cortical measurements are imported. `Diagnosis`, demographic and visit-label columns are excluded from imaging evidence. The event date is `T1_Study_Date`, which may differ from the associated fMRI session date.
+- **sMRI:** global FreeSurfer measurements, the 200-region cortical Schaefer measurements (`freesurfer_cortical_schaefer200.csv`), and the 14 subcortical structure volumes including bilateral hippocampus and amygdala (`freesurfer_subcortical_14.csv`) are imported. `Diagnosis`, demographic and visit-label columns are excluded from imaging evidence. The event date is `T1_Study_Date`, which may differ from the associated fMRI session date.
 - **Clinical:** all CSVs from the local November 2026 release are copied intact, including cognition, diagnoses, demographics, medications, genetics, labs and study administration tables. Data dictionaries retain their source download folders under `clinical/dictionaries/`. The current importer reads nine explicitly allowlisted tables; the other tables are available for future adapters, not silently used as model inputs.
 - **DTI:** `dti/roi/` and `dti/tract/` contain the full available primary collections, across participants and visits. `dti/additional_collections/` preserves other available ROI atlases and tract-feature collections under their original collection names. Feature CSV/TSV, NumPy arrays, JSON metadata and supporting text are retained; image volumes, transforms, tractograms and image previews are excluded. Diagnosis-bearing metadata is retained for provenance but is not consumed by the imaging importer. Additional collections may overlap and must not be concatenated without checking participant/visit/atlas identity.
 
@@ -151,7 +151,7 @@ All patient data, generated events, local manifests, models and run outputs rema
 - `planning.py`: planning prompt, evidence audit, change calculations and specialist re-checks.
 - `contracts.py`: event and report formats, validation and plugin loading.
 - `adni.py` / `dti.py` / `imaging.py`: clinical, derived-DTI, functional-connectivity and FreeSurfer adapters.
-- `predictors.py`: numerical features, placeholder predictions and trainable tabular baseline.
+- `predictors.py` / `transformer.py`: numerical features, tabular logistic baseline, and PyTorch `LongitudinalTransformer` baseline.
 - `store.py`: append-only SQLite execution log with integrity hashes.
 - `evaluation.py` / `trace.py`: evaluation summaries and readable execution traces.
 - `scenarios.py`: synthetic test cases.
@@ -175,11 +175,11 @@ The complete copy inventory is recorded in `data/provenance/full_feature_copy_ma
 The source-copy verification covered **57349 files** (0.938 GB), in addition to the existing FC and sMRI data. See [Data layout](docs/DATA_LAYOUT.md) for collection boundaries and full-cohort import commands.
 
 
-## Expert tools and evaluation (v0.3)
+## Expert tools and Option A agentic evaluation (v0.3)
 
-Specialists can request bounded data checks, revise their assessments, and exchange addressed messages. Thirteen specialist tools support clinical trajectories, imaging measurements, QC, temporal alignment and model explanations. Evaluation includes lead-time buckets, expert stance scorecards and separate automatic-brief/expert/lead tool counts. Numeric predictions still come from the configured predictor, not from an agent vote.
+Specialists receive deterministic tool briefs, run bounded follow-up checks, revise their qualitative stances, and exchange addressed messages. Thirteen specialist tools support clinical trajectories, imaging measurements, QC, and temporal alignment. Under Option A (`predictor: null`), the Lead Agent directly outputs the predicted next diagnosis (`CN`, `MCI`, or `AD`) and normalized class probabilities with zero human-in-the-loop review flags.
 
-`configs/multimodal_workflow.json` is an offline mock workflow with preset probabilities. `configs/full_multimodal.json` is a template requiring separately trained predictor and norm artifacts. Atlas anatomy is unverified by default: named AAL interpretations are withheld, while global and numeric-index measurements remain available. Current sMRI exports lack hippocampal and amygdala volumes; tools explicitly report that missingness. Scanner metadata is added on sMRI re-import.
+`configs/multimodal_workflow.json` is an offline mock workflow check. `configs/full_multimodal.json` uses `OllamaProvider` (`qwen3:8b`, `think=false`) and requires training-split CN norms (`models/cn_norms.json`). Atlas anatomy is unverified by default: named AAL interpretations are withheld, while global and numeric-index measurements remain available. With `freesurfer_subcortical_14.csv` imported into `smri_events.jsonl`, `StructuralAtrophy` computes eTIV-normalized hippocampal and amygdala atrophy scores alongside cortical thickness and ventricular volumes.
 
 ```powershell
 python -m agentic_ad schema-check --clinical-root data/clinical
@@ -188,4 +188,4 @@ python -m agentic_ad evaluate --run runs/v03_example.sqlite --out runs/v03_examp
 python -m agentic_ad trace --run runs/v03_example.sqlite --out runs/v03_example_trace
 ```
 
-Use a fresh output name for each run. See [Tools and configuration](docs/TOOLS.md) and [Integration review](docs/V03_REVIEW.md) for changes, verified data schemas, local test scope and remaining limitations. Synthetic tests and a bounded local Qwen3 4B smoke test do not establish clinical accuracy. No trained norms or predictive model are supplied by this integration.
+Use a fresh output name for each run. See [Tools and configuration](docs/TOOLS.md) and [Project 2 evaluation protocol](docs/PROJECT2_EVALUATION.md) for tool contracts, Temporal Transformer baseline training, and full real-ADNI multi-agent ablation reproduction.
