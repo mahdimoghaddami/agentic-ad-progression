@@ -31,6 +31,7 @@ SYSTEM = (
     " Choose exactly one tool target or the empty string for all applicable measurements; never combine targets. A change threshold is a difference between visits, NOT a diagnostic cutoff for a single score. Never call scores normal or CN based on a change threshold. An insufficient trajectory means change cannot be estimated, not normal cognition."
     " peer_messages (at most two) are addressed to a named role or the lead: share context, challenge a claim citing evidence IDs, or request a recheck."
     " Messages in inbox were addressed to you; answer them or say why you cannot."
+    " Follow peer_guidance when present."
     " If requested_findings is present, list only numeric findings supported by the available evidence."
     " Use the requested keys and cite every source record needed to establish each value. Omit unknown values."
 )

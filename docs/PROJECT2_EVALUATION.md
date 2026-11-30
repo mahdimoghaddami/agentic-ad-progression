@@ -2,6 +2,25 @@
 
 The intended users are researchers studying how a participant's evolving clinical and imaging evidence affects a next-diagnosis forecast. The system's contribution is an auditable separation between an earlier-day forecast and the specialist panel that interprets the evidence and recommends release or review. The evaluation measures both the predictive value of imaging and the quality and cost of adding the panel.
 
+```mermaid
+flowchart TD
+    sources[Clinical, DTI, structural MRI, functional connectivity] --> batch[Order by participant and availability day]
+    batch --> diagnosis{Diagnosis arrives?}
+    diagnosis -->|Yes| score[Score earlier forecasts from the SQLite log]
+    diagnosis -->|No| history[Reveal the batch and audit the evidence]
+    score --> history
+    history --> predict[Frozen predictor calculates probabilities]
+    history --> briefs[Deterministic tools prepare evidence briefs]
+    score --> reflection[Outcome reflection updates patient memory]
+    reflection --> panel
+    briefs --> panel[Specialists assess, request checks, and exchange reports]
+    predict --> lead[Lead synthesizes findings and recommends review]
+    panel --> lead
+    lead --> release[Release or abstain under the review policy]
+    release --> log[Append forecast, reports, and tool results to SQLite]
+    log -. on the next diagnosis .-> score
+```
+
 ## Install and run
 
 Use Python 3.13 with the project's training and imaging extras. Run the commands below from the repository root. Every numerical run needs a fresh output directory. The agent runner resumes completed cases when the source files, config, model digest, and cases match its manifest.
@@ -31,7 +50,23 @@ ollama list
 .\.venv\Scripts\python.exe scripts/export_project2_evidence.py --predictors runs/project2_predictors --synthetic runs/project2_agents --held-out runs/project2_held_out --out runs/project2_shareable
 ```
 
-`--provider mock` can exercise the runner and audit path before an Ollama model is available. The mock output measures wiring only. The full real-model run issues many sequential structured requests. Each completed case writes a result and can be reused after interruption. An interrupted case starts a fresh SQLite log on retry.
+`--provider mock` can exercise the runner and audit path before an Ollama model is available. The mock output measures wiring only. Each completed case writes a result and can be reused after interruption. An interrupted case starts a fresh SQLite log on retry.
+
+### Parallel Ollama setup used for the benchmark
+
+The benchmark used a separate loopback listener on an RTX 4070 Ti (12 GB VRAM). Start it in its own PowerShell window, then add `--base-url http://127.0.0.1:11436 --workers 4` to the two agent-study commands. The default invocation also supports the regular Ollama app on port 11434 with one worker.
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11436'
+$env:OLLAMA_NUM_PARALLEL = '4'
+$env:OLLAMA_MAX_LOADED_MODELS = '1'
+$env:OLLAMA_FLASH_ATTENTION = '1'
+$env:OLLAMA_KV_CACHE_TYPE = 'q8_0'
+$env:OLLAMA_NO_CLOUD = '1'
+ollama serve
+```
+
+Independent cases can share a batch on the GPU. Each case runs its own timeline in order and writes a separate SQLite log. Timing sums reflect observed per-case and provider time under the shared GPU load. They are useful alongside call counts and token usage. [Ollama parallelism and memory options](https://docs.ollama.com/faq#how-does-ollama-handle-concurrent-requests)
 
 ## Matched forecasting protocol
 
@@ -45,7 +80,7 @@ Report log loss as the primary score for probabilities. Also report balanced acc
 
 ## Agent evaluation protocol
 
-Qwen3 4B runs locally with thinking off, temperature zero, and seed 77. The model digest and Ollama version are recorded in `experiment.json`. The full panel enables one peer round and up to one specialist-requested check per update. The lead can perform two additional actions after the common mandatory audit. The five configurations share the same numerical predictor, lead tools, lead action budget, and cases.
+Qwen3 4B runs locally with thinking off, temperature zero, and seed 77. The model digest and Ollama version are recorded in `experiment.json`. The full panel enables one peer round and up to one specialist-requested check per update. The independent assessment invites a cross-check when a specialist sees material evidence another active role can verify. With peer rounds disabled, direct messages to the lead remain available. The lead can perform two additional actions after the common mandatory audit. The five configurations share the same numerical predictor, lead tools, lead action budget, and cases.
 
 | Run | Change from the full panel |
 | --- | --- |

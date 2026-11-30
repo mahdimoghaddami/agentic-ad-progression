@@ -97,10 +97,11 @@ def replay(events, config, output):
         checks = {name: description for name, description in checks.items() if allowed_targets[name]}
         audit = s.get("input_audit") or {}
         mo = s.get("model_output") or {}
+        peer_roles = [r for r in active if r != role] if config.get("peer_rounds", 0) else []
         context = {"stage": stage, "current_update_date": day, "new_evidence_ids": [e.evidence_id for e in history if e.available_at == day], "evidence_index": evidence_index(visible), "brief": s["briefs"].get(role, {}),
                    "memory": memory,
                    "peers": {k: (peer_view(v) if isinstance(v, dict) and "summary" in v else v) for k, v in (peers or {}).items()},
-                   "inbox": inbox or [], "peer_roles": [r for r in active if r != role], "outcome": outcome,
+                    "inbox": inbox or [], "peer_roles": peer_roles, "outcome": outcome,
                    "model_output": {"probabilities": mo.get("probabilities"), "status": mo.get("status"), "drivers": (mo.get("drivers") or [])[:3]} if mo else None,
                    "tool_results": tool_results or [], "available_checks": checks, "check_targets": {n: allowed_targets[n] for n in checks}, "check_budget_left": budget,
                    "stance_history": [x for x in s["stance_log"].get(role, []) if config.get("memory", True) or x["day"] == day], "conflicts": s.get("conflicts", []),
@@ -109,12 +110,14 @@ def replay(events, config, output):
         findings = config.get("requested_findings", {}) if stage == "release" else {}
         if findings:
             context["requested_findings"] = findings
+        if stage == "independent" and peer_roles and config.get("peer_guidance"):
+            context["peer_guidance"] = config["peer_guidance"]
         try:
             context = bounded_context(context)
             report, usage = provider.report(role, copy.deepcopy(context))
             # Peer reports may cite other modalities but all must have been revealed already.
             report = normalize_report(report, {e.evidence_id for e in history}, checks=set(checks),
-                                      peers=[r for r in active if r != role], sender=role, findings=findings)
+                                      peers=peer_roles, sender=role, findings=findings)
             if stage in ("independent", "release") and context["new_evidence_ids"] and "no new evidence" in report["summary"].lower():
                 report["concerns"].append("Evidence check: new records are present; the claim of no new evidence is unsupported.")
                 report["request_review"] = True

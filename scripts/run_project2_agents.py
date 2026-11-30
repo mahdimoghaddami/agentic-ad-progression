@@ -2,10 +2,13 @@
 import argparse
 import copy
 import json
+import sqlite3
 import sys
 import time
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -40,10 +43,10 @@ def freeze_json(path, value):
         write_json(path, value)
 
 
-def ollama_info(provider):
+def ollama_info(provider, base_url):
     if provider == "mock":
         return None
-    base = "http://localhost:11434/api"
+    base = f"{base_url}/api"
     with urlopen(f"{base}/tags", timeout=10) as response:
         models = json.load(response)["models"]
     model = next((model for model in models if model["name"] == "qwen3:4b"), None)
@@ -85,21 +88,31 @@ def case_result(case, config, directory):
     directory.mkdir(parents=True, exist_ok=True)
     saved = directory / "result.json"
     if saved.exists():
-        return read_json(saved)
+        try:
+            return read_json(saved)
+        except json.JSONDecodeError:
+            saved.rename(directory / f"interrupted_result_{time.time_ns()}.json")
     path = directory / "replay.sqlite"
+    finished = False
     if path.exists():
-        finished = read_log(path)[-1]["kind"] == "complete"
+        try:
+            records = read_log(path)
+            finished = bool(records and records[-1]["kind"] == "complete")
+        except sqlite3.OperationalError as exc:
+            if "no such table: log" not in str(exc):
+                raise
         if not finished:
             path.rename(directory / f"interrupted_{time.time_ns()}.sqlite")
-    else:
-        finished = False
     elapsed = None
     if not finished:
         start = time.perf_counter()
         replay(case["events"], config, path)
         elapsed = round(time.perf_counter() - start, 3)
-    if not (directory / "trace").exists():
-        export_trace(path, directory / "trace")
+    trace = directory / "trace"
+    if trace.exists() and not all((trace / name).is_file() for name in ("trace.json", "timeline.csv")):
+        trace.rename(directory / f"interrupted_trace_{time.time_ns()}")
+    if not trace.exists():
+        export_trace(path, trace)
     logs = read_log(path)
     issued, = (row["payload"] for row in logs if row["kind"] == "forecast" and row["day"] == case["day"])
     metrics = evaluate(path)
@@ -150,18 +163,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="Local results directory; verified completed cases are reused")
     parser.add_argument("--provider", choices=("ollama", "mock"), default="ollama")
+    parser.add_argument("--base-url", default="http://localhost:11434", help="Local Ollama endpoint")
+    parser.add_argument("--workers", type=int, default=1, help="Independent cases on a parallel Ollama server")
     parser.add_argument("--numerical-run", type=Path, help="Replay four held-out ADNI timelines instead of synthetic cases")
     parser.add_argument("--smoke", action="store_true", help="Only the first synthetic case and full panel")
     args = parser.parse_args()
     if args.numerical_run and args.smoke:
         parser.error("--smoke applies to synthetic cases")
+    base_url = args.base_url.rstrip("/")
+    endpoint = urlsplit(base_url)
+    if (endpoint.scheme != "http" or endpoint.hostname not in ("127.0.0.1", "localhost", "::1")
+            or endpoint.path or endpoint.query or endpoint.fragment or endpoint.username is not None):
+        parser.error("--base-url must be a local HTTP origin")
+    if args.workers < 1:
+        parser.error("--workers must be positive")
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
     cfg = read_json(Path(__file__).resolve().parents[1] / "configs/full_multimodal.json")
     cfg["provider"]["plugin"] = f"agentic_ad.providers:{'Ollama' if args.provider == 'ollama' else 'Mock'}Provider"
+    cfg["provider"]["options"]["base_url"] = base_url
     cfg["branches"]["fc"]["enabled"] = True
     cfg["branches"] = dict(sorted(cfg["branches"].items()))
     cfg["lead_brief_tools"] = ["temporal_alignment", "cognitive_trajectory", "cross_modality_concordance", "model_drivers"]
+    cfg["peer_guidance"] = ("If you found a material measurement change or quality concern that another active specialist "
+                            "can help verify, send that specialist one message citing the relevant evidence ID.")
     cfg["planning"]["max_steps"] = 2
     cfg["expert_checks"] = 1
     variants = VARIANTS
@@ -180,24 +205,25 @@ def main():
 
     source = Path(__file__).resolve().parents[1] / "src/agentic_ad"
     freeze_json(out / "experiment.json", {
-        "config": cfg, "variants": variants, "provider": ollama_info(args.provider),
+        "config": cfg, "variants": variants, "provider": ollama_info(args.provider, base_url), "workers": args.workers,
         "case_hashes": {case["case"]: digest([e.dictionary() for e in case["events"]]) for case in cases},
         "package_sha256": digest({p.name: file_hash(p) for p in source.glob("*.py")}),
         "runner_sha256": file_hash(__file__),
     })
-    results = defaultdict(list)
-    for case_index, case in enumerate(cases, 1):
-        reference = None
+    results = {}
+    with ThreadPoolExecutor(max_workers=args.workers) as workers:
         for name, overrides in variants.items():
             config = copy.deepcopy(cfg)
             config.update(overrides)
-            result = case_result(case, config, out / case["case"] / name)
-            if reference is None:
-                reference = result["probabilities"]
-            elif result["probabilities"] != reference:
-                raise AssertionError("Agent variants changed frozen numerical probabilities")
-            results[name].append(result)
-            print(f"Case {case_index}/{len(cases)} {case['case']} {name} completed", flush=True)
+            jobs = [workers.submit(case_result, case, config, out / case["case"] / name) for case in cases]
+            results[name] = []
+            for index, job in enumerate(jobs, 1):
+                result = job.result()
+                results[name].append(result)
+                print(f"Case {index}/{len(cases)} {result['case']} {name} completed", flush=True)
+    for matched in zip(*results.values()):
+        if any(row["probabilities"] != matched[0]["probabilities"] for row in matched):
+            raise AssertionError("Agent variants changed frozen numerical probabilities")
     summary = {"variants": {name: summarize(rows) for name, rows in results.items()}, "cases": results,
                "data": "held-out descriptive replay" if args.numerical_run else "synthetic",
                "provider": args.provider, "frozen_probabilities_verified": True}
