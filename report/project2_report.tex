@@ -13,9 +13,13 @@
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,shapes.geometric,calc}
 \usepackage{hyperref}
-\usepackage[preprint]{icml2027}
+\usepackage[preprint]{icml2026}
 \usepackage[capitalize,noabbrev]{cleveref}
 \usepackage{balance}
+
+\setlength{\textfloatsep}{14pt plus 2pt minus 3pt}
+\setlength{\dbltextfloatsep}{14pt plus 2pt minus 3pt}
+\setlength{\dblfloatsep}{8pt plus 2pt minus 2pt}
 
 \definecolor{navy}{RGB}{27,73,101}
 \definecolor{teal}{RGB}{42,157,143}
@@ -51,7 +55,7 @@
 \printAffiliationsAndNotice{CSI 4900/5900 Agentic AI --- Project 2 Technical Report.}
 
 \begin{abstract}
-We evaluate a multi-agent workflow for forecasting cognitively normal (CN), mild cognitive impairment (MCI), or Alzheimer's disease (AD) at the next recorded visit. Four specialists use deterministic tools to examine dated clinical assessments, structural MRI, diffusion MRI, and resting-state functional connectivity. They exchange evidence-linked messages before a lead agent issues a diagnosis and class probabilities. We compare all systems on 33 episodes from 10 held-out participants in the Alzheimer's Disease Neuroimaging Initiative using shared forecast cutoffs. The four-modality Qwen3-8B panel correctly forecasts 26/33 diagnoses, compared with 21/33 for the four-modality Transformer, 23/33 for the single agent, and 25/33 each for the clinical-only panel and carry-forward. The four-modality Qwen3-8B panel correctly classifies all 25 stable episodes and detects one of six worsening transitions. Counting its successful fallback as a miss yields 25/33. Gemma3-12B detects three worsening transitions and predicts MCI for seven of nine AD episodes. These results show how high accuracy on stable diagnoses can coexist with low sensitivity to worsening in a retrospective pilot.
+Forecasting diagnosis at the next recorded visit in longitudinal Alzheimer's disease studies requires aligning clinical and imaging observations across dates and restricting each forecast to evidence available before the target visit. We develop a multi-agent workflow that combines clinical assessments, structural MRI, diffusion MRI, and resting-state functional connectivity to classify the next visit as cognitively normal, mild cognitive impairment, or Alzheimer's disease. Specialists use deterministic tools to summarize participant histories, check measurements, and exchange reports that cite the supporting evidence before a lead agent issues a diagnosis and class probabilities. The chronological replay scores each forecast before revealing the target day's records, retains participant-specific reflections for subsequent episodes, and records the workflow in a hash-chained audit log. We evaluate 33 episodes from 10 held-out participants in the Alzheimer's Disease Neuroimaging Initiative at shared cutoffs, comparing the panel with a numerical longitudinal Transformer, a carry-forward baseline, and ablations of agent collaboration, modality coverage, and language model choice. The four-modality Qwen3-8B panel correctly forecasts 26 of 33 diagnoses and detects one of six worsening transitions, with accuracy equal to carry-forward when its successful fallback is counted as a miss.
 \end{abstract}
 
 \section{Introduction}
@@ -69,9 +73,16 @@ We examine whether a panel that can revisit measurements and exchange evidence-l
 
 \section{Cohort and Temporal Protocol}
 
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_longitudinal_protocol.pdf}
+\caption{Illustrative longitudinal replay. Diamonds mark diagnosis visits and dots mark measurements. The first rs-fMRI measurement occurs on visit 2, making visit 3 the first eligible target. At each shaded visit, the replay scores the forecast before revealing the day's records. Outcome reflections can inform later forecasts.}
+\label{fig:timeline}
+\end{figure*}
+
 \subsection{Data Sources and Modalities}
 
-We construct participant timelines from ADNI records. The replay uses recorded assessment and acquisition dates as proxies for availability. Actual processing and release times are unavailable for these inputs. We group records by participant and day, with a deterministic evidence identifier ordering within each batch.
+We group ADNI records by participant and day and order records by evidence identifier within each batch. Assessment and acquisition dates serve as proxies for availability.
 
 \begin{itemize}
   \item \textbf{Clinical.} Nine allowlisted tables provide recorded diagnoses (\texttt{DXSUM}), sex and education (\texttt{PTDEMOG}), and cognitive, functional, and mood measures (\texttt{MMSE}, \texttt{MOCA}, \texttt{ADAS}, \texttt{CDR}, \texttt{FAQ}, \texttt{NEUROBAT}, \texttt{GDSCALE}).
@@ -83,7 +94,6 @@ We construct participant timelines from ADNI records. The replay uses recorded a
 \begin{table}[t]
 \caption{Matched four-modality ADNI cohort audit and participant-level split (\texttt{seed=77}), plus the stratified 10-subject multi-visit evaluation subset.}
 \label{tab:cohort}
-\vskip 0.08in
 \centering
 \scriptsize
 \setlength{\tabcolsep}{4pt}
@@ -103,14 +113,7 @@ Total Cohort       & 278 & 1,243 & 92 & 504 / 555 / 184 \\
 
 \subsection{Eligibility, Split, and Reference Norms}
 
-\begin{figure*}[!t]
-\centering
-\includegraphics[width=0.98\textwidth]{figures/fig_longitudinal_protocol.pdf}
-\caption{Asynchronous chronological protocol across visits and intermediate scan dates. Eligibility does not start at the second clinical visit ($v_2$) if some imaging modalities arrive later; the first eligible episode begins once a participant has both a prior recorded diagnosis and at least one observation from all four modalities strictly before the target day. The entire target day ($t_{\text{dx}}$, including its diagnosis and any same-day assessments) is withheld until the prior forecast is scored, after which the panel's bounded participant-local memory (last four reports/reflections per role and the lead's prior planning summary) carries forward across episodes, while the Longitudinal Transformer uses only the causal numerical sequence.}
-\label{fig:timeline}
-\end{figure*}
-
-Intersecting clinical assessments and the three imaging modalities yields 300 participants. We exclude 14 participants with unconfirmed AD etiology and eight with duplicate diagnosis dates. The resulting cohort comprises \textbf{278 participants} and \textbf{1,243 eligible episodes} (Table~\ref{tab:cohort}). Because modalities arrive asynchronously across different dates, an episode does not always start at the participant's second visit: eligibility begins at the first diagnosis day preceded by both a prior recorded diagnosis and at least one observation from all four modalities strictly before the target day, with the entire target day withheld until scoring (Figure~\ref{fig:timeline}).
+Intersecting clinical assessments and the three imaging modalities yields 300 participants. We exclude 14 with unconfirmed AD etiology and eight with duplicate diagnosis dates, leaving \textbf{278 participants} and \textbf{1,243 eligible episodes} (Table~\ref{tab:cohort}). A diagnosis visit is eligible if the participant has a recorded prior diagnosis and at least one measurement from each modality dated strictly before that visit (Figure~\ref{fig:timeline}).
 
 We split participants 60/20/20 (seed 77), stratified by whether they have a worsening episode. Reference means and standard deviations for cross-sectional values and annualized changes use eligible CN observations from the 167 training participants. We require at least 90 days between measurements for annualized changes. Training reference features cover clinical (13), DTI (760), functional connectivity (1,028), and sMRI (2,527) measurements. The replay checks that evaluation participants are disjoint from the reference cohort. Evidence tools are restricted to the current participant and records revealed by the cutoff.
 
@@ -130,10 +133,10 @@ We split participants 60/20/20 (seed 77), stratified by whether they have a wors
 ]
 \node[data] (src) {Multimodal ADNI Events\\{\tiny Clinical, sMRI+Subcort, DTI, rs-fMRI}};
 \node[proc,right=of src] (batch) {Chronological Replay\\{\tiny Reveal eligible records at cutoff}};
-\node[proc,right=of batch] (brief) {Deterministic Tools\\{\tiny Quality, Trends, Training Reference Values}};
+\node[proc,right=of batch] (brief) {Deterministic Tools\\{\tiny Quality, Trends, CN Norms}};
 \node[proc,right=of brief,text width=4.0cm] (panel) {4-Specialist Panel (Check $\rightarrow$ Update)\\{\tiny Neurologist, Neuropsych., Radiologist, Tech.}};
 
-\node[refl,below=0.95cm of batch] (score) {If Diagnosis Arrives:\\{\tiny Score Earlier Forecasts Before Reveal}};
+\node[refl,below=0.95cm of batch] (score) {Target Diagnosis Arrives\\{\tiny Score Forecast Before Reveal}};
 \node[refl,below=0.95cm of brief] (reflect) {Outcome Reflection\\{\tiny Update Participant Memory}};
 \node[lead,below=0.95cm of panel,text width=4.0cm] (leadnode) {Lead Agent and Forecast\\{\tiny Tool-Guided Plan $\rightarrow$ Diagnosis + $\mathbf{p}$}};
 \node[data,below=0.95cm of src,text width=2.9cm] (log) {SQLite Audit Log\\{\tiny Events, Messages, Forecasts, Scores}};
@@ -159,15 +162,14 @@ Figure~\ref{fig:architecture} shows how the replay reveals observations, runs sp
 \begin{enumerate}
   \item \textbf{Evidence briefs.} Thirteen read-only tools summarize measurements, longitudinal changes, quality, and cross-modal concordance (Table~\ref{tab:roles}). Briefs include deviations from training CN reference values where applicable. Model contexts are bounded at 18,000 characters and record when they are compacted.
   \item \textbf{Specialist reports and checks.} Each specialist produces a structured report with a qualitative stance, confidence, evidence identifiers, an optional check, and up to two addressed messages. A specialist can execute at most one requested check per update and can revise its assessment based on the result.
-  \item \textbf{Peer deliberation.} Specialists first report independently. In the peer round, they receive the same snapshot of independent reports and the messages addressed to them \citep{du2024improving,kim2024mdagents}; peer messages circulate within the active forecast date and are not replayed verbatim as chat transcripts on subsequent visits.
+  \item \textbf{Peer deliberation.} Specialists first report independently. During the forecast update, they receive the same snapshot of independent reports and the messages addressed to them \citep{du2024improving,kim2024mdagents}.
   \item \textbf{Lead replanning.} The lead can use cross-modal tools or consult a specialist in a bounded, two-step action--observation loop before forecasting \citep{yao2023react}.
-  \item \textbf{Memory and reflection.} The engine scores pending forecasts before revealing the day's diagnosis. The lead and each specialist then record post-outcome reflections and a stance scorecard tracking agreement with the observed transition \citep{shinn2023reflexion}. Each role retains up to its four most recent structured reports/reflections in participant-local memory (alongside the lead's prior planning summary), with no cross-participant sharing or weight updates.
+  \item \textbf{Memory and reflection.} After scoring and revealing the day's records, the engine prompts reflections and supplies a scorecard comparing specialist stances with the observed transition \citep{shinn2023reflexion}. Each role receives up to four recent reports and reflections from the same participant. The lead planner also receives a summary of its last plan.
 \end{enumerate}
 
 \begin{table}[t]
 \caption{Specialist roles, modality scopes, and tools. The single lead has direct access to the enabled tools.}
 \label{tab:roles}
-\vskip 0.08in
 \centering
 \scriptsize
 \setlength{\tabcolsep}{4pt}
@@ -198,13 +200,13 @@ Lead Agent & All active & \texttt{diagnosis\_history}, \texttt{temporal\_alignme
 
 The lead produces a diagnosis in $\{\texttt{CN}, \texttt{MCI}, \texttt{AD}\}$ and a probability for each class. The engine validates the output and normalizes the probabilities. Reports and planning decisions must cite only revealed evidence. If the final lead report fails, the engine carries forward the prior diagnosis with probability 0.80 and assigns 0.10 to each other class. The primary evaluation scores that forecast as issued. A sensitivity analysis counts final lead failures as incorrect predictions.
 
-For each target diagnosis, $t_{\text{cut}}$ is the last date with an eligible observation before $t_{\text{dx}}$ in the four-modality replay. All configurations use the same target visits and forecast dates. The clinical-only replay can forecast on a scheduled date without a clinical observation, using the clinical history already revealed. Intermediate observations arriving between diagnostic visits are revealed chronologically into history and audited, while the panel executes at each episode's pre-outcome cutoff $t_{\text{cut}}$ over all accumulated evidence through $t_{\text{cut}}$ (Figure~\ref{fig:timeline}) and the engine withholds the entire target day's batch until the earlier forecast has been scored. A hash-chained SQLite log records observations, tool results, messages, predictions, and scores.
+The forecast cutoff $t_{\text{cut}}$ is the last event date before the target diagnosis day $t_{\text{dx}}$ in the four-modality replay. All configurations use these dates. The clinical panel can forecast from its existing history on a cutoff with no new clinical records. The engine reveals intermediate observations in chronological order and withholds the entire target day's batch until scoring (Figure~\ref{fig:timeline}). A hash-chained SQLite log records observations, tool results, messages, forecasts, and scores.
 
 \section{Experimental Setup and Baselines}
 
 \subsection{Longitudinal Transformer Baseline}
 
-The supervised longitudinal Transformer \citep{moghaddami2025transformer} uses the same participant split. Each episode supplies up to 24 dated steps through the common cutoff. A step requires a diagnosis or a measurement from an enabled modality. Thus the clinical model uses only clinical and diagnosis dates. Steps contain the latest numerical features, missingness indicators, modality presence and age, prior diagnosis, and elapsed-time encodings. In contrast to the multi-agent workflow, the Transformer conditions solely on this causal numerical sequence through $t_{\text{cut}}$ and does not carry forward prior predictions or reflections across episodes. The multimodal and clinical models use 94 and 13 numerical features, respectively, and both estimate standardization statistics on the training partition.
+The supervised longitudinal Transformer \citep{moghaddami2025transformer} uses the same participant split. For each episode, it takes a numerical sequence of up to 24 dated steps through $t_{\text{cut}}$. A step requires a diagnosis or a measurement from an enabled modality, so the clinical model uses only clinical and diagnosis dates. Steps contain the latest numerical features, missingness indicators, modality presence and age, prior diagnosis, and elapsed-time encodings. The multimodal and clinical models use 94 and 13 numerical features, respectively, and estimate standardization statistics on the training partition.
 
 The Transformer has two causally masked encoder layers ($d_{\text{model}}=64$, four attention heads, feed-forward width 128, dropout 0.25). We train with AdamW (learning rate $10^{-3}$, weight decay $10^{-2}$, cosine schedule, up to 80 epochs, seed 77), select the checkpoint by validation log loss, and apply validation temperature scaling \citep{guo2017calibration}. Both Transformer configurations are compared with carry-forward of the last recorded diagnosis.
 
@@ -230,7 +232,6 @@ Across all 55 held-out participants, carrying forward the last diagnosis correct
 \begin{table}[t]
 \caption{Full held-out ADNI test split performance (55 participants, 258 episodes, 17 worsening transitions).}
 \label{tab:fulltest}
-\vskip 0.08in
 \centering
 \scriptsize
 \setlength{\tabcolsep}{2.2pt}
@@ -248,7 +249,6 @@ Transformer (4-Mod)  & .771 & .762 & .755 & .518 & .911 & \textbf{6/17 (.35)} & 
 \begin{table*}[!t]
 \caption{Diagnosis and progression performance across 33 episodes at shared forecast cutoffs in 10 held-out ADNI participants. The table reports recall for the six worsening transitions and ROC-AUC over episodes eligible to worsen. Bold marks the best value in each column.}
 \label{tab:subset}
-\vskip 0.08in
 \centering
 \footnotesize
 \setlength{\tabcolsep}{2.8pt}
@@ -288,9 +288,8 @@ The four-modality Qwen3-8B panel correctly forecasts 26/33 episodes, compared wi
 \subsection{Replay Cost and Collaboration}
 
 \begin{table}[t]
-\caption{Replay activity and errors across 10 participants. Replay time sums per-participant wall-clock durations. Err reports provider or validation, planning, and tool errors, respectively.}
+\caption{Replay activity and errors across 10 participants. Replay time sums per-participant wall-clock durations, including overlapping replays. Err reports provider or validation, planning, and tool errors, respectively.}
 \label{tab:efficiency}
-\vskip 0.08in
 \centering
 \scriptsize
 \setlength{\tabcolsep}{2.5pt}
@@ -313,7 +312,7 @@ Multi-Agent \texttt{Gemma3-12B}& 635 & 2.79 & 4,598 & 267 & 72 & 1/0/0 \\
 \label{fig:eff}
 \end{figure*}
 
-The four-modality Qwen3-8B panel makes 637 model requests and takes 3,942 summed replay seconds, compared with 135 requests and 615 seconds for the single lead (Table~\ref{tab:efficiency}, Figure~\ref{fig:eff}). The clinical panel makes 397 requests and takes 2,106 summed seconds. These durations include workflow overhead and can overlap across participants.
+The four-modality Qwen3-8B panel makes 637 model requests and takes 3,942 summed replay seconds, compared with 135 requests and 615 seconds for the single lead (Table~\ref{tab:efficiency}, Figure~\ref{fig:eff}). The clinical panel makes 397 requests and takes 2,106 summed seconds.
 
 \section{Case Studies and Execution Failures}
 
@@ -325,28 +324,29 @@ The four-modality Qwen3-8B panel makes 637 model requests and takes 3,942 summed
 
 \subsection{Execution Failure Audit}
 
-Across 1,804 model requests, the audit logs record eight report citation rejections, three JSON parse failures after retry, and one planner citation rejection. No tool execution errors occur. Two invalid final reports trigger carry-forward forecasts, one in the four-modality Qwen3-8B panel and one in the single lead. Both correctly forecast stable AD and contribute one correct prediction to their respective primary scores.
+Across 1,804 model requests, the logs record eight report citation rejections, three JSON parse failures after retry, and one planner citation rejection. No tool execution errors occur. Two invalid final reports trigger carry-forward forecasts, one in the four-modality Qwen3-8B panel and one in the single lead. Both correctly forecast stable AD and count toward primary accuracy.
 
 \section{Discussion}
 
-The agent benchmark is a retrospective pilot selected for short timelines and a balance of participants with and without worsening. Its 33 episodes are repeated measures from 10 people, with six worsening transitions and two reversions. The reported estimates describe this subset. The 55-participant baseline results show the effect of class persistence in the broader test split, where the proportion of worsening episodes is lower.
+The retrospective agent benchmark covers 33 repeated episodes from 10 participants selected for short timelines and balanced by whether they worsened. With six worsening transitions and two reversions, the results describe this subset. The broader test split has a lower proportion of worsening episodes.
 
 Assessment and acquisition dates approximate evidence availability. The cutoff schedule is defined retrospectively relative to target visits. The CN reference distributions are unadjusted for age, sex, and scanner site, and local AAL116 region ordering remains unverified. The clinical ablation jointly varies inputs and specialist roles. Repeated class probability vectors, as in S19, can tie risk scores and limit ranking performance.
 
 \section{Conclusion}
 
-On shared forecast cutoffs, the four-modality Qwen3-8B panel correctly forecasts more next-visit diagnoses than the four-modality Transformer and the single lead. Its accuracy equals carry-forward when a successful fallback is counted as a miss. Accurate forecasts of stable diagnoses and evidence-linked deliberation can coexist with weak detection of worsening. These results support reporting progression discrimination and fallback-sensitive scores alongside next-visit accuracy in longitudinal agent benchmarks.
+\balance
+The four-modality Qwen3-8B panel correctly forecasts more diagnoses than the four-modality Transformer and the single lead at shared cutoffs. Counting its successful fallback as a miss reduces its accuracy to carry-forward. Reporting progression discrimination alongside fallback-sensitive diagnosis accuracy helps distinguish performance on stable and worsening episodes.
 
 \section{Contributions and Acknowledgments}
 
-Mahdi Moghaddami and Brett Piggott jointly designed the study, implemented the workflow and baselines, conducted the evaluation, and wrote the report. This study uses ADNI data, FreeSurfer measurements, PyTorch, scikit-learn, and Ollama. The repository provides data-access instructions, experiment commands, model digests, anonymized metrics, and representative execution traces.
+Mahdi Moghaddami and Brett Piggott designed the study, implemented the workflow and baselines, evaluated them, and wrote the report. We use ADNI data, FreeSurfer, PyTorch, scikit-learn, and Ollama. The repository provides data-access and evaluation instructions, model digests, anonymized metrics, and execution traces.
 
 \setlength{\bibsep}{0pt}
-\balance
 \begingroup
+\small
 \interlinepenalty=10000
 \bibliography{references}
 \endgroup
-\bibliographystyle{icml2027}
+\bibliographystyle{icml2026}
 
 \end{document}

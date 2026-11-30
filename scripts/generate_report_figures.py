@@ -6,7 +6,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -309,177 +308,63 @@ def make_efficiency_and_subjects_figure(baseline, agents, out_path):
 
 
 def make_longitudinal_protocol_figure(out_path):
-    """Illustrate asynchronous ADNI arrival dates, 4-modality eligibility, same-day withholding, and memory carry-over."""
-    fig, ax = plt.subplots(figsize=(12.6, 4.75))
-    ax.set_xlim(-1.6, 11.7)
-    ax.set_ylim(-2.95, 4.45)
-    ax.axis("off")
+    """Show the ordering of measurements, forecasts, and scored diagnosis visits."""
+    fig = plt.figure(figsize=(6.8, 1.93))
+    ax = fig.add_axes([0.015, 0.025, 0.97, 0.95], xlim=(-2.62, 11.38), ylim=(-0.48, 6.18))
+    ax.set_axis_off()
 
-    navy = "#1b4965"
-    teal = "#2a9d8f"
-    sky = "#5fa8d3"
-    amber = "#d97706"
-    crimson = "#b4323c"
-    slate = "#4a5568"
-    light_teal = "#eaf6f4"
-    light_crimson = "#fdf0f1"
-    light_amber = "#fef7ea"
-    soft_bg = "#f5f7fa"
+    evidence = "#1b4965"
+    forecast = "#176c60"
+    target = "#982d36"
+    memory = "#8c5310"
+    axis = "#465465"
 
+    visit_1, first_dti, visit_2, cut_1, visit_3, scans, cut_2, visit_4 = (
+        0.45, 1.68, 3.05, 4.57, 6.03, 7.35, 8.72, 10.15
+    )
+    timeline_y = 1.53
     tracks = [
-        ("Clinical & DX", 3.30, navy),
-        ("Structural MRI", 2.75, sky),
-        ("Diffusion (DTI)", 2.20, "#3d7a9e"),
-        ("rs-fMRI (FC)", 1.65, teal),
+        ("Clinical", 4.78, [cut_2]),
+        ("Structural MRI", 3.88, [visit_1, cut_1]),
+        ("Diffusion MRI", 2.98, [first_dti, scans]),
+        ("Resting-state fMRI", 2.08, [visit_2, scans]),
     ]
-    x_start, x_end = 0.0, 11.15
 
-    x_t1, x_t2, x_t3, x_c1, x_dx1, x_mid, x_c2, x_dx2 = 0.50, 1.55, 2.65, 3.80, 5.15, 6.90, 8.35, 10.10
+    for index, (cutoff, visit) in enumerate(((cut_1, visit_3), (cut_2, visit_4)), 1):
+        ax.fill_betweenx([1.76, 5.19], visit - 0.31, visit + 0.31, color="#f9e9ea", lw=0)
+        ax.vlines(cutoff, timeline_y, 5.19, color=forecast, linestyles="--", lw=0.9, zorder=2)
+        ax.text(cutoff, 5.50, f"Forecast {index}", ha="center", color=forecast, fontweight="bold")
+        ax.text(visit, 5.50, f"Score {index}", ha="center", color=target, fontweight="bold")
+        ax.text(cutoff, 1.26, rf"$t_{{\mathrm{{cut}},{index}}}$", ha="center", va="top", color=forecast)
 
-    # Light background shading for Episode 1 and Episode 2 cumulative history windows
-    ax.add_patch(FancyBboxPatch((0.22, 1.38), x_c1 - 0.16, 2.24, boxstyle="round,pad=0.05,rounding_size=0.10",
-                                facecolor="#edf7f6", edgecolor="none", zorder=0))
-    ax.text((0.22 + x_c1) / 2.0, 3.74, r"Episode 1 History ($\leq t_{\mathrm{cut},1}$)", ha="center", va="bottom",
-            fontsize=9.2, fontweight="bold", color=teal)
+    for label, y, dates in tracks:
+        ax.hlines(y, 0, 10.70, color="#c3cdd6", lw=0.8)
+        ax.text(-0.18, y, label, ha="right", va="center", fontsize=8.8, color=evidence)
+        ax.scatter(dates, [y] * len(dates), s=21, color=evidence, edgecolors="white", linewidths=0.5, zorder=3)
 
-    ax.add_patch(FancyBboxPatch((0.14, 1.28), x_c2 - 0.08, 2.40, boxstyle="round,pad=0.05,rounding_size=0.10",
-                                facecolor="none", edgecolor="#9ecfc9", linestyle="--", linewidth=1.0, zorder=1))
-    ax.text(7.25, 3.76, r"Episode 2 Cumulative History ($\leq t_{\mathrm{cut},2}$)", ha="center", va="bottom",
-            fontsize=9.2, fontweight="bold", color=navy)
+    diagnosis_y = tracks[0][1]
+    ax.scatter([visit_1, visit_2], [diagnosis_y] * 2, marker="D", s=27,
+               color=evidence, edgecolors="white", linewidths=0.5, zorder=3)
+    ax.scatter([visit_3, visit_4], [diagnosis_y] * 2, marker="D", s=27,
+               facecolors="white", edgecolors=target, linewidths=1, zorder=3)
 
-    # Highlight withheld target days
-    for x_dx, dx_lbl in [(x_dx1, r"$t_{\mathrm{dx},1}\,(v_3)$"), (x_dx2, r"$t_{\mathrm{dx},2}\,(v_4)$")]:
-        ax.add_patch(FancyBboxPatch((x_dx - 0.42, 1.36), 0.84, 2.26, boxstyle="round,pad=0.02,rounding_size=0.08",
-                                    facecolor=light_crimson, edgecolor=crimson, linewidth=1.1, zorder=1))
-        ax.text(x_dx, 3.92, f"{dx_lbl}\nWithheld Day", ha="center", va="bottom",
-                fontsize=8.6, fontweight="bold", color=crimson)
+    time_arrow = {"arrowstyle": "-|>", "color": axis, "lw": 0.85, "shrinkA": 0, "shrinkB": 0}
+    ax.annotate("", xy=(10.82, timeline_y), xytext=(0, timeline_y), arrowprops=time_arrow)
+    ax.text(10.96, timeline_y, "Date", va="center", fontsize=8.1, color=axis)
+    ax.vlines([visit_1, first_dti, visit_2, cut_1, visit_3, scans, cut_2, visit_4],
+              timeline_y - 0.12, timeline_y + 0.12, color=axis, lw=0.85)
+    for date, label in ((visit_1, "Visit 1"), (visit_2, "Visit 2\nIneligible"),
+                        (visit_3, "Visit 3"), (visit_4, "Visit 4")):
+        ax.text(date, 1.26, label, ha="center", va="top", fontsize=8.5, color=axis)
 
-    # Horizontal timeline tracks
-    for name, y, _ in tracks:
-        ax.plot([x_start, x_end], [y, y], color="#cbd5e0", linewidth=1.3, zorder=1)
-        ax.text(-0.15, y, name, ha="right", va="center", fontsize=9.2, fontweight="bold", color="#222222")
+    memory_y = 0.37
+    ax.vlines([visit_3, cut_2], memory_y, 0.79, color=memory, lw=0.9)
+    ax.annotate("", xy=(cut_2, memory_y), xytext=(visit_3, memory_y),
+                arrowprops={**time_arrow, "color": memory})
+    ax.text((visit_3 + cut_2) / 2, 0.18, "Participant memory", ha="center", va="top",
+            fontsize=8.5, color=memory)
 
-    # Calendar x-axis spine
-    ax.annotate("", xy=(11.25, 1.15), xytext=(0.10, 1.15),
-                arrowprops={"arrowstyle": "-|>", "color": slate, "lw": 1.4})
-    ax.text(11.33, 1.15, "Date", ha="left", va="center", fontsize=9.0, fontweight="bold", color=slate)
-
-    dates = [
-        (x_t1, r"$t_1\,(v_1)$"),
-        (x_t2, r"$t_2$"),
-        (x_t3, r"$t_3\,(v_2)$"),
-        (x_c1, r"$t_{\mathrm{cut},1}$"),
-        (x_dx1, r"$t_{\mathrm{dx},1}\,(v_3)$"),
-        (x_mid, r"$t_{\mathrm{mid}}$"),
-        (x_c2, r"$t_{\mathrm{cut},2}$"),
-        (x_dx2, r"$t_{\mathrm{dx},2}\,(v_4)$"),
-    ]
-    for xd, lbl in dates:
-        ax.plot([xd, xd], [1.08, 1.22], color=slate, linewidth=1.1, zorder=2)
-        col = crimson if "dx" in lbl else (teal if "cut" in lbl else "#222222")
-        ax.text(xd, 1.00, lbl, ha="center", va="top", fontsize=8.8,
-                fontweight="bold" if ("cut" in lbl or "dx" in lbl) else "normal", color=col)
-
-    # Cut-off vertical dashed markers
-    for xcut in (x_c1, x_c2):
-        ax.plot([xcut, xcut], [1.15, 3.68], color=teal, linestyle="--", linewidth=1.5, zorder=2)
-
-    # Plot modality acquisition nodes
-    def add_node(x, y, text, color, filled=True, text_dx=0.0, text_dy=0.14):
-        if filled:
-            ax.scatter([x], [y], s=75, color=color, edgecolors="white", linewidths=1.1, zorder=5)
-        else:
-            ax.scatter([x], [y], s=85, facecolor="white", edgecolor=color, linewidths=1.8, zorder=5)
-        ax.text(x + text_dx, y + text_dy, text, ha="center", va="bottom",
-                fontsize=7.9, color=color, fontweight="bold", zorder=6)
-
-    add_node(x_t1, 3.30, r"Clin + $DX_1$", navy)
-    add_node(x_t1, 2.75, "sMRI", sky)
-    add_node(x_t2, 2.20, "DTI", "#3d7a9e")
-    add_node(x_t3, 3.30, r"Clin + $DX_2$", navy)
-    add_node(x_t3, 1.65, "rs-fMRI", teal)
-    add_node(x_c1, 2.75, "sMRI", sky, text_dx=-0.22)
-    add_node(x_dx1, 3.30, r"Clin + $DX_3$", crimson, filled=False)
-    add_node(x_mid, 2.20, "DTI", "#3d7a9e")
-    add_node(x_mid, 1.65, "rs-fMRI", teal)
-    add_node(x_c2, 3.30, "Clin", navy, text_dx=-0.20)
-    add_node(x_dx2, 3.30, r"Clin + $DX_4$", crimson, filled=False)
-
-    # Callout boxes cleanly positioned BELOW date tick text (top of boxes <= 0.56, arrows start at y=0.72)
-    # Eligibility callout under t1..t3
-    ax.add_patch(FancyBboxPatch((0.20, -0.02), 2.75, 0.54, boxstyle="round,pad=0.04,rounding_size=0.08",
-                                facecolor=soft_bg, edgecolor="#a0aec0", linewidth=0.9, zorder=2))
-    ax.text(1.575, 0.25, "2/4 then 3/4 modalities:\nno eligible episode until all 4 arrive",
-            ha="center", va="center", fontsize=8.0, color=slate)
-
-    # Forecast 1 box under t_cut,1
-    ax.add_patch(FancyBboxPatch((x_c1 - 0.62, -0.06), 1.24, 0.58, boxstyle="round,pad=0.04,rounding_size=0.08",
-                                facecolor=light_teal, edgecolor=teal, linewidth=1.3, zorder=3))
-    ax.text(x_c1, 0.23, "Forecast 1\n" + r"$(\hat{y}_1,\,\mathbf{p}_1)$", ha="center", va="center",
-            fontsize=8.3, fontweight="bold", color=navy)
-    ax.annotate("", xy=(x_c1, 0.57), xytext=(x_c1, 0.75),
-                arrowprops={"arrowstyle": "-|>", "color": teal, "lw": 1.2})
-
-    # Score -> Reveal -> Reflect box under t_dx,1
-    ax.add_patch(FancyBboxPatch((x_dx1 - 0.78, -0.34), 1.56, 0.86, boxstyle="round,pad=0.04,rounding_size=0.08",
-                                facecolor=light_crimson, edgecolor=crimson, linewidth=1.3, zorder=3))
-    ax.text(x_dx1, 0.09, "1. Score Forecast 1 vs. $DX_3$\n2. Reveal $v_3$ into history\n3. Scorecard $\\rightarrow$ Memory",
-            ha="center", va="center", fontsize=7.8, color="#7b1e26", fontweight="bold")
-    ax.annotate("", xy=(x_dx1, 0.57), xytext=(x_dx1, 0.75),
-                arrowprops={"arrowstyle": "-|>", "color": crimson, "lw": 1.2})
-
-    # Intermediate date callout under t_mid
-    ax.add_patch(FancyBboxPatch((x_mid - 0.64, -0.02), 1.28, 0.52, boxstyle="round,pad=0.04,rounding_size=0.08",
-                                facecolor=soft_bg, edgecolor="#a0aec0", linewidth=0.9, zorder=2))
-    ax.text(x_mid, 0.24, "Audited only;\nwaits for $t_{\\mathrm{cut},2}$",
-            ha="center", va="center", fontsize=7.8, color=slate)
-
-    # Forecast 2 box under t_cut,2
-    ax.add_patch(FancyBboxPatch((x_c2 - 0.62, -0.06), 1.24, 0.58, boxstyle="round,pad=0.04,rounding_size=0.08",
-                                facecolor=light_teal, edgecolor=teal, linewidth=1.3, zorder=3))
-    ax.text(x_c2, 0.23, "Forecast 2\n" + r"$(\hat{y}_2,\,\mathbf{p}_2)$", ha="center", va="center",
-            fontsize=8.3, fontweight="bold", color=navy)
-    ax.annotate("", xy=(x_c2, 0.57), xytext=(x_c2, 0.75),
-                arrowprops={"arrowstyle": "-|>", "color": teal, "lw": 1.2})
-
-    # Score -> Reveal -> Reflect box under t_dx,2
-    ax.add_patch(FancyBboxPatch((x_dx2 - 0.80, -0.34), 1.60, 0.86, boxstyle="round,pad=0.04,rounding_size=0.08",
-                                facecolor=light_crimson, edgecolor=crimson, linewidth=1.3, zorder=3))
-    ax.text(x_dx2, 0.09, "1. Score Forecast 2 vs. $DX_4$\n2. Reveal $v_4$ into history\n3. Scorecard $\\rightarrow$ Memory",
-            ha="center", va="center", fontsize=7.8, color="#7b1e26", fontweight="bold")
-    ax.annotate("", xy=(x_dx2, 0.57), xytext=(x_dx2, 0.75),
-                arrowprops={"arrowstyle": "-|>", "color": crimson, "lw": 1.2})
-
-    # Cross-visit participant-local memory arrow from v3 reflection into Forecast 2
-    mem_arrow = FancyArrowPatch((x_dx1 + 0.12, -0.40), (x_c2 - 0.06, -0.10),
-                                connectionstyle="arc3,rad=0.22",
-                                arrowstyle="-|>,head_length=5.5,head_width=3.2",
-                                color=amber, linewidth=2.0, zorder=5)
-    ax.add_patch(mem_arrow)
-    ax.add_patch(FancyBboxPatch((4.35, -1.36), 4.95, 0.62, boxstyle="round,pad=0.04,rounding_size=0.08",
-                                facecolor=light_amber, edgecolor=amber, linewidth=1.1, zorder=4))
-    ax.text(6.825, -1.05,
-            "Participant-local memory carry-over: last 4 reports & reflections/role + Lead last plan\n"
-            "(peer chat stays within the same forecast date; no cross-patient leakage or weight updates)",
-            ha="center", va="center", fontsize=8.0, color="#7c3e04", fontweight="bold", zorder=5)
-
-    # Bottom contrast bar comparing Agent Workflow vs Longitudinal Transformer
-    ax.add_patch(FancyBboxPatch((-1.42, -2.78), 12.82, 1.12, boxstyle="round,pad=0.05,rounding_size=0.10",
-                                facecolor=soft_bg, edgecolor=navy, linewidth=1.1, zorder=2))
-    ax.text(-1.22, -1.92,
-            "What each system sees at cutoff $t_{\\mathrm{cut},k}$:",
-            ha="left", va="center", fontsize=8.8, fontweight="bold", color=navy, zorder=3)
-    ax.text(-1.22, -2.24,
-            "Multi-Agent Panel: All revealed clinical + imaging records through cutoff  +  "
-            "participant-local prior reports and post-outcome reflections from earlier episodes.",
-            ha="left", va="center", fontsize=8.4, color="#1a202c", zorder=3)
-    ax.text(-1.22, -2.56,
-            "Longitudinal Transformer: Strictly causal numerical feature sequence through cutoff (up to 24 dated steps on enabled modalities)  —  "
-            "no prior predictions or reflections carried over.",
-            ha="left", va="center", fontsize=8.4, color="#1a202c", zorder=3)
-
-    fig.tight_layout()
-    fig.savefig(out_path, bbox_inches="tight")
+    fig.savefig(out_path)
     plt.close(fig)
 
 

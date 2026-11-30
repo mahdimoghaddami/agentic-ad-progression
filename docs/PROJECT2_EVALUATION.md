@@ -21,12 +21,10 @@ flowchart TD
 
 ## Install and run
 
-Use Python 3.13 with training, imaging, and PyTorch CUDA dependencies on an RTX 4070 Ti (12 GB VRAM).
+Use Python 3.13 and uv to install the locked dependencies. The benchmark ran on an RTX 4070 Ti (12 GB VRAM) with PyTorch 2.15.0 and CUDA 13.2.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[train,imaging]"
-uv pip install --python .\.venv\Scripts\python.exe torch --index-url https://download.pytorch.org/whl/cu124
+uv sync --locked --python 3.13 --extra train --extra imaging --no-dev
 ollama pull qwen3:8b
 ollama pull gemma3:12b
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -46,8 +44,12 @@ ollama serve
 
 ### End-to-end reproduction commands
 
+Obtain the clinical release and the derived DTI, Schaefer functional-connectivity, and FreeSurfer inputs through authorized ADNI data access and the study's imaging collections. [ADNI access and table requirements](ADNI_DOWNLOADS.md) and [data layout](DATA_LAYOUT.md) describe the inputs. The benchmark reads the nine clinical CSVs directly from `data/clinical/`. The import commands take derived imaging features as inputs.
+
 ```powershell
-# 1. Regenerate sMRI events including freesurfer_subcortical_14.csv
+# 1. Build the three dated imaging event files from the authorized derived inputs
+.\.venv\Scripts\python.exe -m agentic_ad export-existing-dti --roi-root data/dti/roi --tract-root data/dti/tract --out data/processed/dti_all_events.jsonl
+.\.venv\Scripts\python.exe -m agentic_ad.imaging fc --root data/fc_matrices/schaefer200_subcort14 --out data/processed/fc_schaefer_events.jsonl
 .\.venv\Scripts\python.exe -m agentic_ad.imaging smri --root data/sMRI_features --out data/processed/smri_events.jsonl
 
 # 2. Build 278-subject ADNI cohort, select 10-subject stratified subset, and train Temporal Transformer baselines
@@ -62,8 +64,8 @@ ollama serve
 .\.venv\Scripts\python.exe scripts/run_project2_agents.py --baseline-run runs/project2_transformer --out runs/project2_agents_real --base-url http://127.0.0.1:11436 --variant clinical_only_qwen3_8b --workers 2
 .\.venv\Scripts\python.exe scripts/run_project2_agents.py --baseline-run runs/project2_transformer --out runs/project2_agents_real --base-url http://127.0.0.1:11436 --variant multi_agent_gemma3_12b --workers 1
 
-# 5. Export anonymized metrics and representative traces (verified 0 ADNI PTIDs)
-.\.venv\Scripts\python.exe scripts/export_project2_evidence.py --baseline runs/project2_transformer --agents runs/project2_agents_real --out evaluation/project2
+# 5. Export anonymized metrics and representative traces for this run
+.\.venv\Scripts\python.exe scripts/export_project2_evidence.py --baseline runs/project2_transformer --agents runs/project2_agents_real --out runs/project2_export
 ```
 
 ## Cohort, baseline, and agent evaluation protocol

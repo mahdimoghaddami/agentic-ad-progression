@@ -39,25 +39,25 @@ The implementation package retains the name `agentic_ad`. The command `agentic-a
 
 ## Setup
 
-Python 3.10 or newer is required. `.python-version` selects Python 3.13 for local development. The core workflow has no third-party Python dependencies; training dependencies are optional.
+Use Python 3.13 for the Project 2 benchmark. `pyproject.toml` declares the dependencies and `uv.lock` pins the benchmark environment, including NumPy, PyTorch, and scikit-learn.
 
 For the course experiments, see the [Project 2 evaluation protocol](docs/PROJECT2_EVALUATION.md) and [Project 2 results](evaluation/project2/README.md) for the 278-participant ADNI cohort audit, Temporal Transformer baseline, real-ADNI 10-subject multi-agent ablations (`qwen3:8b`, `gemma3:12b`), and anonymized evidence export commands.
 
 From the repository root in PowerShell:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
+uv sync --locked --python 3.13 --extra train --extra imaging --no-dev
 .\.venv\Scripts\python.exe -m agentic_ad_progression --help
 ```
 
-For the tabular predictor training path:
+The package also supports an editable pip installation:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[train]"
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[train,imaging]"
 ```
 
-Linux/WSL can use the equivalent `.venv/bin/python` commands. The package uses a standard setuptools `src` layout and is also installable with uv. No dependency lock file is currently supplied.
+Linux/WSL can use the equivalent `.venv/bin/python` commands.
 
 ## Run a workflow check
 
