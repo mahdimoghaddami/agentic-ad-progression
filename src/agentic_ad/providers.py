@@ -31,6 +31,8 @@ SYSTEM = (
     " Choose exactly one tool target or the empty string for all applicable measurements; never combine targets. A change threshold is a difference between visits, NOT a diagnostic cutoff for a single score. Never call scores normal or CN based on a change threshold. An insufficient trajectory means change cannot be estimated, not normal cognition."
     " peer_messages (at most two) are addressed to a named role or the lead: share context, challenge a claim citing evidence IDs, or request a recheck."
     " Messages in inbox were addressed to you; answer them or say why you cannot."
+    " If requested_findings is present, list only numeric findings supported by the available evidence."
+    " Use the requested keys and cite every source record needed to establish each value. Omit unknown values."
 )
 
 def post(url, body, timeout, headers=None):
@@ -77,7 +79,8 @@ class OllamaProvider:
         self.think = think
 
     def report(self, role, context):
-        schema = report_schema(list(context.get("available_checks", {})), list(context.get("peer_roles", [])), context.get("check_targets"))
+        schema = report_schema(list(context.get("available_checks", {})), list(context.get("peer_roles", [])),
+                               context.get("check_targets"), context.get("requested_findings", {}))
         return self.structured(role, context, schema, SYSTEM + " " + ROLE_GUIDANCE.get(role, ""))
 
     def plan(self, context, schema):
@@ -116,7 +119,8 @@ class VertexProvider:
         self.project, self.location, self.model, self.timeout = project, location, model, timeout
 
     def report(self, role, context):
-        schema = report_schema(list(context.get("available_checks", {})), list(context.get("peer_roles", [])), context.get("check_targets"))
+        schema = report_schema(list(context.get("available_checks", {})), list(context.get("peer_roles", [])),
+                               context.get("check_targets"), context.get("requested_findings", {}))
         return self.structured(role, context, schema, SYSTEM + " " + ROLE_GUIDANCE.get(role, ""))
 
     def plan(self, context, schema):

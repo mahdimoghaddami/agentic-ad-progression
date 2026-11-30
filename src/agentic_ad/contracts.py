@@ -93,7 +93,7 @@ MESSAGE_KINDS = ("share", "challenge", "request_recheck")
 V2_DEFAULTS = {"stance": "insufficient", "confidence": "low", "revision": "initial", "what_changed": "",
                "next_check": {"tool": "none", "target": ""}, "peer_messages": []}
 
-def report_schema(checks=(), peers=(), check_targets=None):
+def report_schema(checks=(), peers=(), check_targets=None, findings=()):
     """JSON schema for structured output; tool and recipient enums come from the caller's context."""
     props = dict(REPORT_SCHEMA["properties"])
     props.update({
@@ -113,12 +113,22 @@ def report_schema(checks=(), peers=(), check_targets=None):
             {"type": "object", "additionalProperties": False,
              "properties": {"tool": {"const": name}, "target": {"type": "string", "enum": check_targets.get(name, [""])}},
              "required": ["tool", "target"]} for name in [*checks, "none"]]}
+    if findings:
+        props["findings"] = {"type": "array", "maxItems": len(findings), "items": {
+            "type": "object", "additionalProperties": False,
+            "properties": {"key": {"type": "string", "enum": list(findings)}, "value": {"type": "number"},
+                           "evidence_ids": {"type": "array", "minItems": 1, "items": {"type": "string"}}},
+            "required": ["key", "value", "evidence_ids"],
+        }}
     return {"type": "object", "additionalProperties": False, "properties": props, "required": list(props)}
 
-def normalize_report(report, allowed, checks=None, peers=None, sender=None):
+def normalize_report(report, allowed, checks=None, peers=None, sender=None, findings=()):
     """Validate a v1 or v2 report. Unknown evidence IDs raise; unusable follow-up requests are
     dropped with a visible concern instead of discarding an otherwise valid assessment."""
     if not isinstance(report, dict): raise ValueError("Report must be an object")
+    claims = report.get("findings", [])
+    if findings:
+        report = {key: val for key, val in report.items() if key != "findings"}
     base_keys = set(REPORT_SCHEMA["required"])
     if not base_keys <= set(report) or not set(report) <= base_keys | set(V2_DEFAULTS):
         raise ValueError("Report schema mismatch")
@@ -147,4 +157,19 @@ def normalize_report(report, allowed, checks=None, peers=None, sender=None):
             out["concerns"].append(f"Dropped message to unavailable recipient {str(m['to'])[:30]!r}."); continue
         kept.append({**m, "text": m["text"][:400]})
     out["peer_messages"] = kept
+    if findings:
+        if not isinstance(claims, list) or len(claims) > len(findings):
+            raise ValueError("Invalid structured findings")
+        seen = set()
+        for claim in claims:
+            if (not isinstance(claim, dict) or set(claim) != {"key", "value", "evidence_ids"}
+                    or claim["key"] not in findings or claim["key"] in seen
+                    or type(claim["value"]) not in (int, float) or not math.isfinite(claim["value"])
+                    or not isinstance(claim["evidence_ids"], list) or not claim["evidence_ids"]
+                    or not all(isinstance(i, str) for i in claim["evidence_ids"])):
+                raise ValueError("Invalid structured finding")
+            if not set(claim["evidence_ids"]) <= allowed:
+                raise ValueError("Structured finding cites unknown/future evidence")
+            seen.add(claim["key"])
+        out["findings"] = claims
     return out

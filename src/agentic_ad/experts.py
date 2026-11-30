@@ -66,6 +66,8 @@ class Toolbox:
     def brief_names(self, role):
         spec = self.config.get("experts", {}).get(role, {})
         names = spec.get("brief_tools", BRIEF_TOOLS.get(role, ()))
+        if role == "lead":
+            names = self.config.get("lead_brief_tools", names)
         return [n for n in names if n in self.tools and NEEDS.get(n, "clinical") in self.modalities]
 
     def run(self, name, history, patient, cutoff, ctx, target=""):
