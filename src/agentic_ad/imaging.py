@@ -88,10 +88,13 @@ def numeric(row, names, prefix=""):
         if math.isfinite(value): result[prefix + key] = value
     return result
 
+SUBCORTICAL = ("NVoxels", "Volume_mm3", "normMean", "normStdDev")
+
 def smri_events(root, subjects=None):
     root = Path(root)
     global_path = root / "freesurfer_session_global.csv"
     cortical_path = root / "freesurfer_cortical_schaefer200.csv"
+    subcort_path = root / "freesurfer_subcortical_14.csv"
     records = {}
     with global_path.open(encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
@@ -109,7 +112,7 @@ def smri_events(root, subjects=None):
             if row.get("MagneticFieldStrength"):
                 field = numeric(row, ("MagneticFieldStrength",))
                 if field: values["qc.field_strength_t"] = field["MagneticFieldStrength"]
-            records[tag] = [patient, day, values, set()]
+            records[tag] = [patient, day, values, set(), set()]
     with cortical_path.open(encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
             if row["session_tag"] not in records: continue
@@ -119,9 +122,25 @@ def smri_events(root, subjects=None):
             rec[3].add(idx)
             rec[2].update(numeric(row, CORTICAL, f"roi.{idx:03d}."))
     source = provenance(global_path) + " | " + provenance(cortical_path)
+    if subcort_path.is_file():
+        with subcort_path.open(encoding="utf-8-sig", newline="") as handle:
+            for row in csv.DictReader(handle):
+                if row["session_tag"] not in records: continue
+                rec = records[row["session_tag"]]
+                idx = int(row["subcort_index"])
+                if idx not in range(1, 15) or idx in rec[4]: raise ValueError("Invalid/duplicate subcortical ROI")
+                rec[4].add(idx)
+                rec[2].update(numeric(row, SUBCORTICAL, f"subcort.{idx:02d}."))
+                struct = (row.get("aseg_struct_name") or "").strip()
+                if struct:
+                    vol = numeric(row, ("Volume_mm3",))
+                    if vol: rec[2][f"global.{struct}_Volume_mm3"] = vol["Volume_mm3"]
+        source += " | " + provenance(subcort_path)
     result = []
-    for tag, (patient, day, values, rois) in records.items():
+    for tag, (patient, day, values, rois, subcort_rois) in records.items():
         values["qc.regions_present"] = len(rois)
+        if subcort_path.is_file():
+            values["qc.subcortical_regions_present"] = len(subcort_rois)
         result.append(Event(patient, f"smri:{tag}", day, day, "smri", "derived_smri", values, source,
                             "T1 acquisition-date proxy; processing availability not recorded"))
     return result

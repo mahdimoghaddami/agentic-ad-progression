@@ -51,7 +51,7 @@ class GroupedBranch(NumericBranch):
             return {k: x for k, x in v.items() if k.startswith(("grp.all.", "tract.global", "tract.density", "qc."))}
         v = with_derived(event, self.labels)
         if event.modality in ("dti", "smri"):
-            keep = ("grp.", "grpt.", "derived.", "tract.global", "tract.density", "qc.")
+            keep = ("grp.", "grpt.", "derived.", "subcort.", "tract.global", "tract.density", "qc.")
             return {k: x for k, x in v.items() if k.startswith(keep)}
         if event.modality == "fc":
             out = {k: x for k, x in v.items() if not k.startswith("roi.")}
