@@ -467,7 +467,6 @@ OUTPUT final_presentation.vrb
 INPUT ./final_presentation.vrb
 INPUT ./final_presentation.vrb
 INPUT final_presentation.vrb
-INPUT d:/Programs/TexLive/texlive/2026/texmf-dist/fonts/tfm/public/lm/ec-lmtt8.tfm
 OUTPUT final_presentation.nav
 OUTPUT final_presentation.toc
 OUTPUT final_presentation.snm
