@@ -1,0 +1,507 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,booktabs,tikz,listings}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{navy}{RGB}{23,45,77}
+\definecolor{teal}{RGB}{0,120,130}
+\definecolor{pale}{RGB}{232,246,247}
+\definecolor{gold}{RGB}{190,125,25}
+\setbeamercolor{palette primary}{bg=navy,fg=white}
+\setbeamercolor{frametitle}{bg=navy,fg=white}
+\setbeamercolor{title}{fg=navy,bg=white}
+\setbeamercolor{structure}{fg=teal}
+\setbeamercolor{block title}{bg=teal,fg=white}
+\setbeamercolor{block body}{bg=pale,fg=black}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill\insertframenumber\hspace{4mm}\vspace{2mm}}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\newcommand{\src}[1]{}
+\newcommand{\resultsrc}{\src{Source: Project 2 report and saved ADNI evaluation.}}
+\newcommand{\take}[1]{\begin{block}{}#1\end{block}}
+
+\title{Agentic Forecasting of Diagnostic Progression}
+\subtitle{Predicting the next recorded diagnosis in an Alzheimer's study}
+\author[B. Piggott and M. Moghaddami]{Brett Piggott \and Mahdi Moghaddami}
+\institute{CSI 4900/5900: Agentic AI -- Project 2}
+\date{December 3, 2026}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,frame=single,rulecolor=\color{teal},showstringspaces=false}
+\begin{document}
+
+\begin{frame}[plain]\titlepage\end{frame}
+
+\begin{frame}{The next recorded diagnosis}
+  \begin{columns}[T]
+    \column{.48\textwidth}
+    \textbf{What the system sees}\par\medskip
+    A participant's prior diagnosis, cognitive test scores, and measurements derived from brain scans. These records may come from different dates.
+    \column{.47\textwidth}
+    \textbf{What the system predicts}\par\medskip
+    Which diagnosis the study will record next, with a probability for each of the three possible labels.
+  \end{columns}
+  \medskip
+  \take{Can an auditable agent panel make good forecasts?}
+  \note{Frame this as a retrospective research task for researchers studying diagnostic progression, not clinical deployment. Give the audience the carry-forward baseline before any model details.}
+\end{frame}
+
+\begin{frame}{The three diagnosis labels}
+  \centering
+  \renewcommand{\arraystretch}{1.45}
+  \begin{tabular}{@{}lp{8.35cm}@{}}
+    \toprule
+    \textbf{Study label}                            & \textbf{Plain-language meaning}                                                                                   \\\midrule
+    \textbf{CN} \enspace Cognitively normal         & No significant cognitive impairment recorded.                                                                     \\
+    \textbf{MCI} \enspace Mild cognitive impairment & Measurable problems with thinking or memory. Most daily activities remain manageable.                             \\
+    \textbf{AD} \enspace Alzheimer's dementia       & Cognitive problems interfere with daily activities, and the study attributes the dementia to Alzheimer's disease. \\
+    \bottomrule
+  \end{tabular}\par
+  \take{We count a move to a more severe recorded label as worsening. For example, MCI to AD counts as worsening. AD to AD counts as stable.}
+  \small A recorded label can also move toward a less severe category. People with MCI can follow different paths.
+  \note{Explain that the task uses study labels and that a change in label does not directly measure the underlying disease process. Stable forecasts can be correct while a system still misses many changes.}
+\end{frame}
+
+\begin{frame}{Clinical and imaging evidence}
+  \centering
+  \renewcommand{\arraystretch}{1.5}
+  \begin{tabular}{@{}lp{8.6cm}@{}}
+    \toprule
+    \textbf{Input}      & \textbf{What it measures}                                                                                      \\\midrule
+    Clinical            & Memory and thinking tests, day-to-day function, and prior diagnoses from nine ADNI tables.                     \\
+    Structural MRI      & Regional size and cortical thickness. For example, the volume of the hippocampus, a region involved in memory. \\
+    Diffusion MRI (DTI) & Water diffusion and derived measures of the brain's white matter pathways.                                     \\
+    Resting-state fMRI  & How similarly activity changes over time across brain regions while the participant is at rest.                \\
+    \bottomrule
+  \end{tabular}\par
+  \medskip
+  \take{Agents receive dated measurements and tool summaries. Existing preprocessing produces those measurements from the scans.}
+  % \resultsrc
+  \note{Introduce the four modalities in plain language. Structural MRI maps to sMRI_features, diffusion MRI to dti, and resting-state fMRI to fc_matrices. The benchmark uses real ADNI data, FreeSurfer structural measurements, DTI features, and Schaefer-based connectivity summaries.}
+\end{frame}
+
+\begin{frame}{From patient data to a forecast}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Latex,
+ node/.style={rounded corners=3pt,align=center,text width=2.4cm,minimum height=1.5cm,inner sep=3pt,font=\footnotesize},
+ data/.style={node,draw=teal,fill=pale},
+ agent/.style={node,draw=navy,fill=navy,text=white},
+ fcst/.style={node,draw=gold,fill=gold,text=white},
+ arr/.style={->,thick,draw=navy},
+ tag/.style={font=\scriptsize\bfseries,text=teal,inner sep=1pt}]
+% main row: data -> history -> panel -> lead -> forecast
+\node[data] (rec)  at (1.28,3.95)   {\textbf{\footnotesize Clinical + imaging}\\\textbf{\footnotesize records}\\[-1pt]{\scriptsize sMRI, diffusion MRI,\\rs-fMRI}};
+\node[data] (hist) at (4.25,3.95)  {\textbf{\small Patient history}\\revealed records only};
+\node[agent] (panel) at (7.2,3.95) {\textbf{\small Expert panel}\\assess, check,\\exchange reports};
+\node[agent] (lead) at (10.15,3.95) {\textbf{\small Lead agent}\\plan, inspect,\\synthesize};
+\node[fcst] (fc) at (13.1,3.95)     {\textbf{\small Next-diagnosis forecast}\\CN, MCI, AD probabilities};
+% support row
+\node[data] (tools) at (4.25,1.85) {\textbf{\small Evidence tools}\\measurements,\\trends, QC};
+\node[data,text width=3.45cm] (mem) at (8.7,1.85) {\textbf{\small Role memory}\\recent reports + reflections};
+% audit log bar
+\node[draw=teal,dashed,thick,rounded corners=3pt,fill=white,text width=13.6cm,align=center,font=\footnotesize,minimum height=.75cm,inner sep=3pt] (log) at (7.2,.1) {\textbf{SQLite audit log} records every step: evidence, reports, messages, tools, forecasts, scores};
+% arrows
+\draw[arr] (rec)--(hist);
+\draw[arr] (hist)--(panel);
+\draw[arr] (panel)--(lead);
+\draw[arr] (lead)--(fc);
+\draw[arr] (hist)--(tools);
+\draw[arr] (tools.east) -| ([xshift=-.75cm]panel.south);
+\coordinate (m1) at ($(mem.north)+(-1.0,0)$);
+\coordinate (m2) at ($(mem.north)+(1.0,0)$);
+\draw[arr] (m1)--(m1 |- panel.south);
+\draw[arr] (m2)--(m2 |- lead.south);
+\draw[arr,dashed,draw=teal] (fc.south)--(fc.south |- log.north);
+\end{tikzpicture}\par
+\vspace{2pt}
+\small Tools compute from revealed history. The lead can request additional tool checks or consult a specialist before forecasting.
+\note{Walk the diagram left to right along the top row. Clinical and imaging records (sMRI, diffusion MRI, rs-fMRI) feed patient history, which holds revealed records only. History goes to the expert panel, then the lead agent (both navy boxes), then the gold next-diagnosis forecast with probabilities for CN, MCI, and AD. Two teal boxes sit underneath. Evidence tools (measurements, trends, QC) take their input from patient history and feed the panel. Role memory (recent reports and reflections) feeds both the panel and the lead. The dashed bar along the bottom is the SQLite audit log. The dashed arrow from the forecast shows that the log records every step, not just the final answer. Colour key: teal is data, navy is agents, gold is the output. Patient history contains observations; role memory contains generated reports and reflections. QC means quality control.}
+\end{frame}
+
+\begin{frame}{Lead agent with an expert panel}
+  \centering
+  \begin{tikzpicture}[x=1cm,y=1cm,>=Latex,
+      box/.style={draw=teal,rounded corners,fill=pale,align=center,font=\small,minimum height=.9cm},
+      arr/.style={->,thick,draw=navy}]
+    \node[box,text width=12.8cm] (data) at (6.5,4.7) {Revealed clinical history and measurements derived from the three scan types};
+    \node[box,text width=2.7cm,minimum height=1.15cm] (n) at (1.55,3.25) {Neurologist\\diagnosis history};
+    \node[box,text width=2.7cm,minimum height=1.15cm] (p) at (4.85,3.25) {Neuropsychologist\\changes in thinking};
+    \node[box,text width=2.7cm,minimum height=1.15cm] (r) at (8.15,3.25) {Radiologist\\structure\\and diffusion};
+    \node[box,text width=2.7cm,minimum height=1.15cm] (i) at (11.45,3.25) {Imaging\\technologist\\scan quality};
+    \foreach \z in {n,p,r,i}{\draw[arr] (data.south -| \z.north)--(\z.north);}
+    \node[box,text width=12.8cm,fill=white] (peer) at (6.5,1.85) {Independent reports, optional tool checks, and a round of peer messages};
+    \foreach \z in {n,p,r,i}{\draw[arr] (\z.south)--(peer.north -| \z.south);}
+    \node[box,text width=3.65cm,draw=gold,fill=yellow!8] (lead) at (6.5,.35) {Lead agent\\plans and issues forecast};
+    \node[box,text width=3.3cm,fill=white] (mem) at (1.8,.35) {Participant memory\\reports and reflections};
+    \node[box,text width=3.25cm,fill=white] (out) at (11.2,.35) {Audit log\\prediction and later score};
+    \draw[arr] (peer)--(lead);\draw[<->,thick,draw=navy] (mem)--(lead);\draw[arr] (lead)--(out);
+  \end{tikzpicture}\par
+  % \src{Source: Project 2 system design. The roles use different prompts with the same frozen model within each panel.}
+  \note{Trace the path from dated evidence to the lead forecast. Specialists receive role-specific evidence views. The Transformer is a separate baseline.}
+\end{frame}
+
+\begin{frame}{What the agents can do}
+  \begin{itemize}\setlength\itemsep{8pt}
+    \item \textbf{Check evidence.} Each specialist can request up to one additional check per update. Thirteen read-only tools summarize measurements, changes, or data quality.
+    \item \textbf{Deliberate.} Specialists report independently, then revise in one peer round using a shared set of reports and addressed messages.
+    \item \textbf{Plan.} The lead can take up to two tool or consultation steps before issuing a diagnosis and three probabilities.
+    \item \textbf{Reflect.} After scoring, the system can use the outcome to update memory for the same participant.
+  \end{itemize}
+  \take{The workflow checks that evidence IDs refer to records already seen. The audit trail lets a reviewer inspect whether those records support the claim.}
+  % \resultsrc
+  \note{The model weights stay fixed. The benchmark supplies recent reports and reflections, up to four memory entries per role. Training-participant CN norms support applicable tool comparisons.}
+\end{frame}
+
+\begin{frame}{Reflection updates memory after the outcome arrives}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Latex,
+ card/.style={rounded corners=3pt,align=center,text width=3.0cm,minimum height=1.45cm,inner sep=3pt,font=\footnotesize,thick},
+ score/.style={card,draw=navy,fill=navy!8},
+ learn/.style={card,draw=teal,fill=pale},
+ num/.style={circle,fill=navy,text=white,inner sep=0pt,minimum size=.5cm,font=\footnotesize\bfseries},
+ arr/.style={->,thick,draw=navy},
+ phase/.style={font=\scriptsize\bfseries,inner sep=1pt}]
+% phase brackets
+\draw[navy,thick] (.3,4.45)--(6.95,4.45);
+\draw[teal,thick] (7.6,4.45)--(14.25,4.45);
+\node[phase,text=navy,above] at (3.625,4.45) {SCORE FIRST: outcome not yet in agent history};
+\node[phase,text=teal,above] at (10.925,4.45) {THEN LEARN: outcome enters history};
+% steps
+\node[score] (a) at (1.8,3.3) {\textbf{\small Saved forecast}\\from an earlier day};
+\node[score] (b) at (5.45,3.3)  {\textbf{\small Diagnosis arrives}\\score saved forecast};
+\node[learn] (c) at (9.1,3.3) {\textbf{\small Reveal outcome}\\compare prior stances};
+\node[learn] (d) at (12.75,3.3) {\textbf{\small Reflect}\\store role-specific\\lessons};
+\node[num] at (a.north west) {1};
+\node[num] at (b.north west) {2};
+\node[num,fill=teal] at (c.north west) {3};
+\node[num,fill=teal] at (d.north west) {4};
+\draw[arr] (a)--(b);
+\draw[arr] (b)--(c);
+\draw[arr] (c)--(d);
+% next update and loop back
+\node[draw=gold,thick,fill=gold!10,rounded corners=3pt,align=center,text width=9.0cm,minimum height=1.2cm,font=\footnotesize,inner sep=4pt] (next) at (9.75,1.1) {\textbf{\small Next update}\\revealed patient history + recent reports and reflections\\inform the panel and lead's next forecast};
+\draw[arr] (d.south)--node[left,font=\scriptsize,teal]{writes memory}(d.south |- next.north);
+\draw[arr,dashed] (next.west) -| node[pos=.3,below,font=\scriptsize,align=center,text=navy]{that forecast is saved\\and scored later} (a.south);
+\end{tikzpicture}\par
+\vspace{8pt}
+{\small\textbf{History:} the patient's observed records.\quad\textbf{Memory:} stored reports and reflections.}\par\smallskip
+\take{\small Reflection reviews a completed prediction after scoring.\\ It cannot revise that prediction or update model weights.}
+\note{Read the four numbered steps left to right. The navy bracket, Score first, covers steps 1 and 2: a forecast saved on an earlier day, then the diagnosis arrives and that saved forecast is scored. The outcome is not yet in the agents' history. The teal bracket, Then learn, covers steps 3 and 4: reveal the outcome and compare each role's prior stance, then reflect and store role-specific lessons. The writes memory arrow leads to the gold Next update card: revealed patient history plus recent reports and reflections inform the panel and lead's next forecast. The dashed arrow back to step 1 closes the loop: that next forecast is saved and scored later. Point to the definitions line: history is the patient's observed records, memory is stored reports and reflections. Finish on the callout: reflection reviews a completed prediction after scoring and cannot revise it or update model weights. Memory is separate for each participant.}
+\end{frame}
+
+\begin{frame}{Score the forecast before revealing the outcome}
+  \centering\includegraphics[width=.98\textwidth]{figures/fig_longitudinal_protocol.pdf}
+  \begin{itemize}
+    \item A visit is eligible once a prior diagnosis and earlier observations from all four modalities exist.
+    \item The replay cuts off at the last record date before the target visit. It scores the saved forecast before revealing any records from the target day.
+    \item On the matched agent subset, the median gap to diagnosis was \textbf{14 days} (middle half: \textbf{6--124 days}).
+  \end{itemize}
+  % \src{Source: Project 2 report. The replay sets cutoffs retrospectively and uses assessment and scan dates as proxies for availability.}
+  \note{Point to Visit 2. Its first resting-state fMRI record arrives on the visit day, so that visit is ineligible as a target. At Visit 3, scoring comes before the day's records enter the agent's evidence.}
+\end{frame}
+
+\begin{frame}{Who was evaluated}
+  \begin{columns}[T]
+    \column{.48\textwidth}
+    \begin{block}{Full held-out baseline test}
+      \textbf{55 participants, 258 episodes}\\[5pt]
+      17 worsening transitions\\[5pt]
+      Carry-forward and two trained Transformers
+    \end{block}
+    \column{.48\textwidth}
+    \begin{block}{Matched comparison with agents}
+      \textbf{10 of those participants, 33 episodes}\\[5pt]
+      25 stable, 6 worsening, 2 less severe\\[5pt]
+      Same episodes and cutoffs for all systems
+    \end{block}
+  \end{columns}
+  \vspace{10pt}
+  \begin{itemize}
+    \item The eligible cohort contained 278 participants and 1,243 episodes. The split was by participant: 167 train, 56 validation, 55 test.
+    \item The matched subset included five participants with worsening and five without. Selection favored shorter timelines.
+  \end{itemize}
+  % \resultsrc
+  \note{An episode is one forecast and its next recorded diagnosis. Ten participants contributed multiple episodes each. The agent benchmark is a small, deliberately selected comparison.}
+\end{frame}
+
+\begin{frame}{Baselines and how we score them}
+  \begin{columns}[T]
+    \column{.47\textwidth}
+    \textbf{Baselines}
+    \begin{itemize}
+      \item Carry forward the last recorded diagnosis.
+      \item Train a temporal Transformer on clinical measurements.
+      \item Train a temporal Transformer on clinical and imaging measurements.
+    \end{itemize}
+    \column{.48\textwidth}
+    \textbf{Two questions}
+    \begin{itemize}
+      \item \textbf{Diagnosis accuracy:} How often does the forecast match the next recorded label?
+      \item \textbf{Worsening recall:} Of the episodes that worsened, how many did the system predict would worsen?
+    \end{itemize}
+  \end{columns}
+  \take{If a participant goes from CN to MCI, a forecast of AD detects worsening and gets the exact diagnosis wrong.}
+  % \src{Source: Project 2 evaluation protocol. Recorded diagnoses determine the scores.}
+  \note{A worsening prediction is any predicted label more severe than the prior diagnosis. The number of actual worsening episodes is the denominator for worsening recall.}
+\end{frame}
+
+\begin{frame}[fragile]{An actual run in the SQLite audit log}
+  \small Selected rows from \textbf{Case A}, a saved four-modality Qwen run. Each row in \texttt{log} stores a sequence number, record type, participant, replay day, JSON payload, and hashes.
+  \begin{lstlisting}
+SELECT seq, kind, payload FROM log
+WHERE seq IN (30, 75, 76, 78, 80) ORDER BY seq;
+\end{lstlisting}
+  \centering
+  \renewcommand{\arraystretch}{1.24}
+  \begin{tabular}{@{}rlp{8.9cm}@{}}
+    \toprule
+    \textbf{Seq.} & \textbf{Record type}   & \textbf{What the payload records}                                \\\midrule
+    30            & \texttt{expert\_check} & Neurologist checks the history of a brief cognitive test (MMSE). \\
+    75            & \texttt{forecast}      & Lead predicts AD with probability 0.98.                          \\
+    76            & \texttt{score}         & Recorded outcome is AD. The saved forecast is correct.           \\
+    78            & \texttt{reveal}        & The replay adds that day's diagnosis to the evidence.            \\
+    80            & \texttt{message}       & The lead reflects on the outcome.                                \\
+    \bottomrule
+  \end{tabular}\par
+  % \src{Source: anonymized benchmark trace, \texttt{representative\_success\_trace.json}. Payloads summarized.}
+  \note{Read down the sequence column. Stress the order: forecast, score, reveal, reflect. The slide is the saved demonstration. No model server or database UI is needed.}
+\end{frame}
+
+\begin{frame}[fragile]{The forecast and the score are separate records}
+  \begin{columns}[T]
+    \column{.48\textwidth}
+    \textbf{75 \enspace Saved forecast}\\[-1pt]
+    \begin{lstlisting}
+{
+  "episode": 1,
+  "previous_diagnosis": "AD",
+  "predicted": "AD",
+  "probabilities":
+    [0.01, 0.01, 0.98]
+}
+\end{lstlisting}
+    \column{.48\textwidth}
+    \textbf{76 \enspace Score at the next diagnosis}\\[-1pt]
+    \begin{lstlisting}
+{
+  "episode": 1,
+  "predicted": "AD",
+  "truth": "AD",
+  "primary": true
+}
+\end{lstlisting}
+  \end{columns}
+  \small The probabilities are in CN, MCI, AD order. In the database, the score's \texttt{forecast\_id} links to the forecast's \texttt{id}.
+  \take{This was stable AD. Carry-forward would also get it right. The example shows how the system records and scores a forecast.}
+  % \src{Source: Case A, anonymized \texttt{representative\_success\_trace.json}. Selected JSON fields shown.}
+  \note{Show that the actual outcome appears in a separate score record. The probability is a model output. The single example does not establish calibration or predictive benefit.}
+\end{frame}
+
+\begin{frame}{The panel detected one of six worsening transitions}
+  \centering
+  \renewcommand{\arraystretch}{1.5}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    \textbf{10 selected participants} & \textbf{Correct diagnoses} & \textbf{Worsening detected} \\\midrule
+    Qwen3-8B panel, four modalities   & \textbf{26/33}             & \textbf{1/6}                \\
+    Carry forward the last diagnosis  & 25/33                      & 0/6                         \\
+    Clinical Transformer              & 25/33                      & 2/6                         \\
+    Four-modality Transformer         & 21/33                      & 1/6                         \\
+    \bottomrule
+  \end{tabular}\par
+  \medskip
+  \take{The panel got all 25 stable episodes right. One was a carry-forward fallback after an invalid model report. Counting that fallback as a miss leaves the panel at \textbf{25/33}, tied with carry-forward.}
+  % \resultsrc
+  \note{Lead with the difference between exact diagnosis and worsening detection. The panel missed both less-severe transitions. These are descriptive counts from ten people.}
+\end{frame}
+
+\begin{frame}{Full held-out test of the numerical baselines}
+  \centering
+  \renewcommand{\arraystretch}{1.5}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    \textbf{55 participants, 258 episodes} & \textbf{Diagnosis accuracy} & \textbf{Worsening detected} \\\midrule
+    Carry forward the last diagnosis       & 89.9\%                      & 0/17                        \\
+    Clinical Transformer                   & 85.7\%                      & 6/17                        \\
+    Four-modality Transformer              & 77.1\%                      & 6/17                        \\
+    \bottomrule
+  \end{tabular}\par
+  \medskip
+  \take{The clinical Transformer had the higher diagnosis accuracy of the two learned baselines. Both detected six worsening transitions.}
+  % \src{Source: \texttt{baseline\_metrics.json}, full held-out test. Agent results use the 10-participant subset.}
+  \note{Explain why carry-forward is hard to beat on accuracy when most diagnoses stay the same. Specify that this is the larger baseline test.}
+\end{frame}
+
+\begin{frame}{What changed across the three ablations}
+  \centering
+  \small\renewcommand{\arraystretch}{1.4}
+  \begin{tabular}{@{}p{2.25cm}p{6.15cm}rr@{}}
+    \toprule
+    \textbf{Comparison} & \textbf{Change from the four-modality Qwen panel}                                         & \textbf{Correct} & \textbf{Worsening} \\\midrule
+    Qwen panel          & Reference configuration                                                                   & 26/33            & 1/6                \\
+    Lead only           & Removes the specialists and peer round. The lead can still use tools for all four inputs. & 23/33            & 2/6                \\
+    Clinical only       & Removes imaging inputs and the two imaging roles.                                         & 25/33            & 0/6                \\
+    Gemma panel         & Uses Gemma3-12B in the four-modality panel.                                               & 22/33            & 3/6                \\
+    \bottomrule
+  \end{tabular}\par
+  \medskip
+  \take{The clinical-only comparison changes both the evidence and the roster. Gemma caught more worsening transitions and called seven of the nine AD outcomes MCI.}
+  % \src{Source: matched agent metrics. The clinical-only run used a separate build at the same cutoffs.}
+  \note{Discuss the tradeoff in each row. The clinical configuration was rerun on the same episodes and cutoffs with a separate runner and package build. The study did not separately vary memory or reflection.}
+\end{frame}
+
+\begin{frame}{Model requests: 637 for the panel, 135 for the lead}
+  \centering
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    \textbf{Matched 10-participant replay} & \textbf{Model requests} & \textbf{Summed replay time} \\\midrule
+    Qwen panel, four modalities            & 637                     & 65.7 min                    \\
+    Qwen lead only                         & 135                     & 10.3 min                    \\
+    Qwen panel, clinical only              & 397                     & 35.1 min                    \\
+    Gemma panel, four modalities           & 635                     & 76.6 min                    \\
+    \bottomrule
+  \end{tabular}\par
+  \medskip
+  \take{The four-modality Qwen panel ran 82 specialist checks. The log recorded two changes in specialist stance after those checks.}
+  % \src{Source: saved agent workflow metrics. Replay time sums each participant's run duration, including overlaps.}
+  \note{Requests group internal retries. Review the cost alongside the earlier diagnosis and worsening counts. A tool check may still provide evidence even if the logged stance stays the same.}
+\end{frame}
+
+\begin{frame}{A second run kept forecasting MCI as the diagnosis changed}
+  \small In \textbf{Case B}, two of the three target visits returned to a cognitively normal (CN) label.
+  \medskip\par
+  \centering\renewcommand{\arraystretch}{1.5}
+  \begin{tabular}{@{}rlll@{}}
+    \toprule
+    \textbf{Forecast / score seq.} & \textbf{Prior label} & \textbf{Forecast} & \textbf{Recorded next label} \\\midrule
+    89 / 90                        & MCI                  & MCI               & CN                           \\
+    165 / 166                      & CN                   & MCI               & MCI                          \\
+    231 / 232                      & MCI                  & MCI               & CN                           \\
+    \bottomrule
+  \end{tabular}\par
+  \medskip
+  \take{The lead returned the same probabilities each time: 25\% CN, 60\% MCI, and 15\% AD. It matched one of the three recorded outcomes.}
+  % \src{Source: anonymized benchmark trace, \texttt{representative\_failure\_trace.json}.}
+  \note{Specialists discussed possible practice effects and possible decline at different points. The final prediction stayed the same. Describe changes in recorded labels without inferring reversal of disease.}
+\end{frame}
+
+\begin{frame}{What the failure audit found}
+  \begin{columns}[T]
+    \column{.48\textwidth}
+    \begin{block}{Across 1,804 model requests}
+      8 report citation rejections\\[5pt]
+      3 JSON parse failures after retry\\[5pt]
+      1 planning citation rejection\\[5pt]
+      0 tool execution errors recorded
+    \end{block}
+    \column{.47\textwidth}
+    \begin{block}{Two final-report fallbacks}
+      One Qwen panel forecast and one Qwen lead-only forecast carried forward the last diagnosis after an invalid final report.\\[5pt]
+      Both matched a stable AD outcome.
+    \end{block}
+  \end{columns}
+  \take{The benchmark scores the forecast the system issued. The fallback sensitivity check counts rejected final reports as misses.}
+  % \resultsrc
+  \note{Keep workflow completion distinct from forecasting quality. Evidence citation checks validate references. They do not independently verify the clinical interpretation.}
+\end{frame}
+
+% \begin{frame}{How to inspect and reproduce the benchmark}
+%   \begin{itemize}\setlength\itemsep{8pt}
+%     \item \textbf{Inspect a saved run.} The anonymized JSON traces include scores, forecasts, and evidence-linked records.
+%     \item \textbf{Check the comparison.} The saved evaluation folder contains participant-level split summaries, exact metrics, model digests, and variant provenance.
+%     \item \textbf{Reproduce the run.} Use the locked Python environment, the documented Ollama models, and authorized ADNI inputs.
+%   \end{itemize}
+%   \take{The recorded demo runs entirely from saved evidence. The setup commands are in the appendix.}
+%   % \src{Project materials: \texttt{evaluation/project2/} and \texttt{docs/PROJECT2\_EVALUATION.md}.}
+%   \note{For the clinical-only result, the manifest records a separate package and runner hash. The same model digest and matched episode dates were verified.}
+% \end{frame}
+
+\begin{frame}{What the benchmark leaves open}
+  \begin{itemize}\setlength\itemsep{10pt}
+    \item \textbf{How well does it generalize?} Evaluate more held-out participants and account for repeated visits when reporting uncertainty. This comparison includes six worsening episodes from a selected group.
+    \item \textbf{How well would it work prospectively?} Define a forecasting schedule in advance and use actual evidence availability dates.
+    \item \textbf{Which agent decisions help?} Vary peer communication, memory, and reflection while holding the inputs and tools fixed. Compare at similar compute budgets.
+  \end{itemize}
+  % \src{Source: Project 2 report, discussion and limitations.}
+  \note{If asked about imaging, the CN reference norms are unadjusted for age, sex, and scanner site. Named AAL interpretations are withheld because the local DTI region mapping is unverified.}
+\end{frame}
+
+\begin{frame}{What we learned}
+  \begin{itemize}\setlength\itemsep{11pt}
+    \item The agent workflow produces traceable forecasts from clinical and imaging measurements. The audit log connects evidence checks to predictions and later scores.
+    \item On 10 selected participants, the Qwen panel got \textbf{26/33 diagnoses} right and detected \textbf{1/6 worsening transitions}.
+    \item Counting its successful fallback as a miss ties the panel with carry-forward at \textbf{25/33}.
+  \end{itemize}
+  \take{The next test is whether the agents can detect more worsening transitions on a larger held-out sample.}
+  % \resultsrc
+  \note{Close with the auditability result and the open question about predictive benefit.}
+\end{frame}
+
+\renewcommand{\appendixname}{Appendix}
+\appendix
+
+\begin{frame}{Appendix: all matched diagnosis and worsening counts}
+  \small\centering\renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    \textbf{10 participants, 33 episodes} & \textbf{Correct} & \textbf{Balanced accuracy} & \textbf{Worsening} \\\midrule
+    Qwen3-8B panel, four modalities       & 26/33            & 77.2\%                     & 1/6                \\
+    Carry forward last diagnosis          & 25/33            & 75.2\%                     & 0/6                \\
+    Clinical Transformer                  & 25/33            & 71.7\%                     & 2/6                \\
+    Qwen3-8B panel, clinical only         & 25/33            & 75.2\%                     & 0/6                \\
+    Qwen3-8B lead only                    & 23/33            & 64.0\%                     & 2/6                \\
+    Gemma3-12B panel, four modalities     & 22/33            & 57.8\%                     & 3/6                \\
+    Four-modality Transformer             & 21/33            & 63.9\%                     & 1/6                \\
+    \bottomrule
+  \end{tabular}\par
+  \medskip
+  \take{Balanced accuracy averages recall across the three diagnosis labels.}
+  % \resultsrc
+\end{frame}
+
+\begin{frame}{Appendix: probability metrics on the matched subset}
+  \small\centering\renewcommand{\arraystretch}{1.35}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    \textbf{33 episodes}      & \textbf{Log loss} & \textbf{Diagnosis mAUC} & \textbf{Progression AUC} \\\midrule
+    Clinical Transformer      & .756              & .901                    & .842                     \\
+    Four-modality Transformer & .947              & .832                    & .858                     \\
+    Qwen four-modality panel  & .762              & .834                    & .554                     \\
+    Qwen lead only            & .917              & .776                    & .513                     \\
+    Qwen clinical panel       & .650              & .843                    & .721                     \\
+    Gemma four-modality panel & .874              & .832                    & .688                     \\\bottomrule
+  \end{tabular}\par
+  \medskip\par
+  Diagnosis mAUC averages one-vs-rest ROC-AUC across the three labels.\par
+  Progression AUC uses 26 episodes with a prior CN or MCI label. It ranks episodes by the total probability assigned to labels more severe than the prior one.
+  % \resultsrc
+\end{frame}
+
+\begin{frame}{Appendix: class-specific errors}
+  \centering\includegraphics[width=\textwidth]{figures/fig_confusion_matrices.pdf}
+  \medskip\par\small
+  Each cell shows a count and the percentage within its recorded diagnosis row.
+  % \src{Source: Project 2 report, matched 33-episode comparison.}
+\end{frame}
+
+\begin{frame}{Appendix: replay cost and participant-level results}
+  \centering\includegraphics[width=.98\textwidth]{figures/fig_efficiency_and_subjects.pdf}
+  \medskip\par\small
+  Bubble area represents model tokens. An asterisk marks a participant with a worsening episode.
+  % \src{Source: Project 2 report, matched 10-participant comparison. Replay time sums potentially overlapping runs.}
+\end{frame}
+
+\begin{frame}[fragile]{Appendix: setup and a small real-data run}
+  \begin{lstlisting}
+uv sync --locked --python 3.13 --extra train --extra imaging --no-dev
+ollama pull qwen3:8b
+$adScript = "scripts/run_project2_agents.py"
+$adBase = "runs/project2_transformer"
+$adOut = "runs/p2_smoke"
+uv run --no-sync python $adScript --baseline-run $adBase --out $adOut --smoke
+\end{lstlisting}
+  \small Run these commands in PowerShell. The smoke run requires authorized ADNI-derived inputs, generated baseline artifacts, and Ollama listening on port 11436.
+  % \src{Full import, training, and evaluation commands: \texttt{docs/PROJECT2\_EVALUATION.md}.}
+\end{frame}
+
+\end{document}

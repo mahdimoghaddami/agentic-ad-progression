@@ -1,0 +1,7 @@
+Archive comparison: all files outside presentation/ match the earlier supplied agentic-ad-progression-dev.zip byte for byte. No code, report, data-access instructions, metrics, or trace updates were found.
+
+Preserved partner changes: simpler task framing; CN/MCI/AD definitions; plain-language imaging explanations; revised expert-panel labels; two-part SQLite demonstration with SQL and forecast/score JSON; accuracy-versus-worsening explanation; simplified result and ablation tables; detailed failure-case sequence; failure audit wording; short limitations and conclusion; detailed tables and figures in appendix; page-number-only footer; setup commands.
+
+Retained from our latest deck: full data-flow diagram and explicit score/reveal/reflect/memory loop. No source footers, temperature claim, individual contribution breakdown, or AI-assisted wording were added.
+
+Small corrections: specialist check budget is per update; fixed paragraph boundaries after tables/diagrams; regenerated pacing guide to match actual slides (partner guide counted a commented-out reproducibility slide). Verified trace sequence references and smoke-command default port against supplied code.

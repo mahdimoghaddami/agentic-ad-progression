@@ -1,0 +1,68 @@
+Presenter guide: merged final presentation
+Brett Piggott and Mahdi Moghaddami
+21 main slides; finish by 19:30 with a 30-second buffer. Detailed comparisons remain in the appendix.
+
+1. Title [00:00 - 00:25]
+Introduce the project and both presenters.
+
+2. The next recorded diagnosis [00:25 - 01:19]
+Frame this as a retrospective research task for researchers studying diagnostic progression, not clinical deployment. Give the audience the carry-forward baseline before any model details.
+
+3. The three diagnosis labels [01:19 - 02:13]
+Explain that the task uses study labels and that a change in label does not directly measure the underlying disease process. Stable forecasts can be correct while a system still misses many changes.
+
+4. Clinical and imaging evidence [02:13 - 03:07]
+Introduce the four modalities in plain language. Structural MRI maps to sMRI_features, diffusion MRI to dti, and resting-state fMRI to fc_matrices. The benchmark uses real ADNI data, FreeSurfer structural measurements, DTI features, and Schaefer-based connectivity summaries.
+
+5. From patient data to a forecast [03:07 - 04:01]
+Walk the diagram left to right along the top row. Clinical and imaging records (sMRI, diffusion MRI, rs-fMRI) feed patient history, which holds revealed records only. History goes to the expert panel, then the lead agent (both navy boxes), then the gold next-diagnosis forecast with probabilities for CN, MCI, and AD. Two teal boxes sit underneath. Evidence tools (measurements, trends, QC) take their input from patient history and feed the panel. Role memory (recent reports and reflections) feeds both the panel and the lead. The dashed bar along the bottom is the SQLite audit log. The dashed arrow from the forecast shows that the log records every step, not just the final answer. Colour key: teal is data, navy is agents, gold is the output. Patient history contains observations; role memory contains generated reports and reflections. QC means quality control.
+
+6. Lead agent with an expert panel [04:01 - 04:55]
+Trace the path from dated evidence to the lead forecast. Specialists receive role-specific evidence views. The Transformer is a separate baseline.
+
+7. What the agents can do [04:55 - 05:49]
+The model weights stay fixed. The benchmark supplies recent reports and reflections, up to four memory entries per role. Training-participant CN norms support applicable tool comparisons.
+
+8. Reflection updates memory after the outcome arrives [05:49 - 06:43]
+Read the four numbered steps left to right. The navy bracket, Score first, covers steps 1 and 2: a forecast saved on an earlier day, then the diagnosis arrives and that saved forecast is scored. The outcome is not yet in the agents' history. The teal bracket, Then learn, covers steps 3 and 4: reveal the outcome and compare each role's prior stance, then reflect and store role-specific lessons. The writes memory arrow leads to the gold Next update card: revealed patient history plus recent reports and reflections inform the panel and lead's next forecast. The dashed arrow back to step 1 closes the loop: that next forecast is saved and scored later. Point to the definitions line: history is the patient's observed records, memory is stored reports and reflections. Finish on the callout: reflection reviews a completed prediction after scoring and cannot revise it or update model weights. Memory is separate for each participant.
+
+9. Score the forecast before revealing the outcome [06:43 - 07:37]
+Point to Visit 2. Its first resting-state fMRI record arrives on the visit day, so that visit is ineligible as a target. At Visit 3, scoring comes before the day's records enter the agent's evidence.
+
+10. Who was evaluated [07:37 - 08:31]
+An episode is one forecast and its next recorded diagnosis. Ten participants contributed multiple episodes each. The agent benchmark is a small, deliberately selected comparison.
+
+11. Baselines and how we score them [08:31 - 09:25]
+A worsening prediction is any predicted label more severe than the prior diagnosis. The number of actual worsening episodes is the denominator for worsening recall.
+
+12. An actual run in the SQLite audit log [09:25 - 10:39]
+Read down the sequence column. Stress the order: forecast, score, reveal, reflect. The slide is the saved demonstration. No model server or database UI is needed.
+
+13. The forecast and the score are separate records [10:39 - 11:33]
+Show that the actual outcome appears in a separate score record. The probability is a model output. The single example does not establish calibration or predictive benefit.
+
+14. The panel detected one of six worsening transitions [11:33 - 12:47]
+Lead with the difference between exact diagnosis and worsening detection. The panel missed both less-severe transitions. These are descriptive counts from ten people.
+
+15. Full held-out test of the numerical baselines [12:47 - 13:41]
+Explain why carry-forward is hard to beat on accuracy when most diagnoses stay the same. Specify that this is the larger baseline test.
+
+16. What changed across the three ablations [13:41 - 14:55]
+Discuss the tradeoff in each row. The clinical configuration was rerun on the same episodes and cutoffs with a separate runner and package build. The study did not separately vary memory or reflection.
+
+17. Model requests: 637 for the panel, 135 for the lead [14:55 - 15:50]
+Requests group internal retries. Review the cost alongside the earlier diagnosis and worsening counts. A tool check may still provide evidence even if the logged stance stays the same.
+
+18. A second run kept forecasting MCI as the diagnosis changed [15:50 - 16:45]
+Specialists discussed possible practice effects and possible decline at different points. The final prediction stayed the same. Describe changes in recorded labels without inferring reversal of disease.
+
+19. What the failure audit found [16:45 - 17:40]
+Keep workflow completion distinct from forecasting quality. Evidence citation checks validate references. They do not independently verify the clinical interpretation.
+
+20. What the benchmark leaves open [17:40 - 18:35]
+If asked about imaging, the CN reference norms are unadjusted for age, sex, and scanner site. Named AAL interpretations are withheld because the local DTI region mapping is unverified.
+
+21. What we learned [18:35 - 19:30]
+Close with the auditability result and the open question about predictive benefit.
+
+19:30–20:00: handoff or overrun buffer.
