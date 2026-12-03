@@ -1,0 +1,9 @@
+Recorded demonstration (no inference or patient data download needed)
+
+In the original supplied repository, open evaluation/project2/representative_success_trace.json.
+1. Show the run configuration: Qwen3:8b, expert_checks=1, peer_rounds=1, planning max_steps=2.
+2. Browse the records for specialist reports, tool evidence, peer messages and the saved forecast.
+3. Show the observed diagnosis and score after the forecast.
+4. Contrast representative_failure_trace.json: repeated CN/MCI/AD probabilities [.25,.60,.15] despite alternating diagnoses, as summarized in the report.
+
+These are recorded real-data runs, not a live demonstration or synthetic input. Avoid showing source identifiers outside authorized audiences. The source JSON files remain in the original project archive and are not copied into this presentation package.

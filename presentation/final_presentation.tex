@@ -1,0 +1,416 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}\setbeamertemplate{blocks}[rounded][shadow=false]\usepackage{listings}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,booktabs,tikz,pgfplots}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\pgfplotsset{compat=1.18}
+\definecolor{navy}{RGB}{23,45,77}
+\definecolor{teal}{RGB}{0,120,130}
+\definecolor{pale}{RGB}{232,246,247}
+\definecolor{gold}{RGB}{190,125,25}
+\setbeamercolor{palette primary}{bg=navy,fg=white}
+\setbeamercolor{frametitle}{bg=navy,fg=white}
+\setbeamercolor{title}{fg=navy,bg=white}
+\setbeamercolor{structure}{fg=teal}
+\setbeamercolor{block title}{bg=teal,fg=white}
+\setbeamercolor{block body}{bg=pale,fg=black}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill\scriptsize Piggott and Moghaddami\quad|\quad December 3, 2026\quad|\quad\insertframenumber\hspace{4mm}\vspace{2mm}}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\newcommand{\src}[1]{}
+\newcommand{\resultsrc}{\src{Source: Project 2 report and saved evaluation.}}
+\newcommand{\take}[1]{\begin{block}{}#1\end{block}}
+
+\title{Agentic Forecasting of Diagnostic Progression}
+\subtitle{Longitudinal clinical and multimodal imaging evidence}
+\author[B. Piggott and M. Moghaddami]{Brett Piggott \and Mahdi Moghaddami}
+\institute{CSI 4900/5900: Agentic AI -- Project 2}
+\date{December 3, 2026}
+\lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,columns=fullflexible,frame=single,rulecolor=\color{teal}}
+\begin{document}
+\begin{frame}[plain]\titlepage\end{frame}
+\begin{frame}{Problem, users, and success criteria}
+
+\begin{columns}[T]\column{.52\textwidth}
+\textbf{Problem}\par\medskip
+Clinical assessments and medical images arrive on different dates. A useful forecast must combine them without seeing the outcome.
+\medskip\par\textbf{Intended users}\par\medskip
+Researchers studying longitudinal disease progression and evidence review.
+\column{.43\textwidth}\textbf{Task}\par\medskip
+Predict the next recorded diagnosis:\\CN, MCI, or AD.
+\medskip\par\textbf{Success}\par\medskip
+Accurate forecasts, detection of worsening, evidence-linked reports, and reasonable compute cost.
+\end{columns}
+\take{Research prototype for retrospective analysis. We do not evaluate treatment recommendations or clinical deployment.}
+\src{CN: cognitively normal. MCI: mild cognitive impairment. AD: Alzheimer's disease.}
+
+\note{Explain that stable diagnosis prediction is easier than detecting a transition. Roadmap: data, agent design, demonstration, then evaluation.}
+\end{frame}
+
+\begin{frame}{Real ADNI data enters as dated measurements}
+
+\centering\small\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{lp{9.7cm}}\toprule
+Clinical & Cognitive scores, function, and recorded diagnosis from nine allowlisted tables\\
+Structural MRI & FreeSurfer cortical/global measurements and 14 subcortical volumes\\
+Diffusion MRI & ROI diffusion scalars and tract connectivity summaries\\
+Functional connectivity & Resting-state connectivity matrices from the Schaefer atlas\\\bottomrule
+\end{tabular}\par\medskip
+\begin{itemize}\item Each record carries a participant, date, evidence ID, and source information.
+\item The LLM receives numerical summaries and tool reports, not raw image volumes.
+\item Synthetic fixtures support software testing. The reported benchmark uses real ADNI records.
+\end{itemize}\resultsrc
+
+\note{Distinguish images from derived features. Existing preprocessing produces measurements before the agent workflow. No raw image understanding is claimed.}
+\end{frame}
+
+\begin{frame}{Lead agent with an expert panel}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Latex,
+box/.style={draw=teal,rounded corners,fill=pale,align=center,font=\small,minimum height=.8cm},
+arr/.style={->,thick,draw=navy}]
+\node[box,text width=12.8cm] (data) at (6.5,4.6) {Revealed clinical history + derived sMRI, DTI, and functional connectivity evidence};
+\node[box,text width=2.7cm] (n) at (1.55,3.25) {Neurologist\\diagnosis / trajectory};
+\node[box,text width=2.7cm] (p) at (4.85,3.25) {Neuropsychologist\\cognitive change};
+\node[box,text width=2.7cm] (r) at (8.15,3.25) {Radiologist\\structural findings};
+\node[box,text width=2.7cm] (i) at (11.45,3.25) {Imaging\\technologist\\quality / availability};
+\foreach \z in {n,p,r,i}{\draw[arr] (data.south -| \z.north)--(\z.north);}
+\node[box,text width=12.8cm,fill=white] (peer) at (6.5,1.9) {Evidence-citing reports $\leftrightarrow$ peer messages $\leftrightarrow$ bounded tool checks};
+\foreach \z in {n,p,r,i}{\draw[<->,thick,draw=teal] (\z.south)--(peer.north -| \z.south);}
+\node[box,text width=3.4cm,draw=gold,fill=yellow!8] (lead) at (6.5,.45) {Lead agent\\final diagnosis + probabilities};
+\node[box,text width=3.1cm,fill=white] (mem) at (1.8,.45) {Patient memory\\history + reflections};
+\node[box,text width=3.1cm,fill=white] (out) at (11.2,.45) {Validate and log\\then score when revealed};
+\draw[arr] (peer)--(lead);\draw[<->,thick,draw=navy] (mem)--(lead);\draw[arr] (lead)--(out);
+\end{tikzpicture}
+\resultsrc
+\note{Explain the four role-specific prompts. All roles share a frozen model. The lead has final output authority. The Transformer baseline is a separate comparator, not a component of this diagram.}
+\end{frame}
+\begin{frame}{Why an agentic workflow?}
+
+\begin{description}\setlength\itemsep{9pt}
+\item[Planning] Choose an evidence tool or specialist consultation, observe the result, then decide the next action.
+\item[Collaboration] Specialists first assess independently, then exchange evidence-linked reports and addressed questions.
+\item[Memory] Retain recent reports and reflections for the current participant across updates.
+\item[Reflection] After scoring, compare prior stances with the observed transition and inform later assessments.
+\end{description}
+\take{Our contribution is the integration of these steps into an auditable longitudinal prediction workflow. Their predictive benefit is an empirical question.}
+\resultsrc
+
+\note{These mechanisms go beyond a single prompt. Do not describe prompting as training. We evaluate collaboration, modality scope, and model choice; independent memory/reflection ablations remain future work.}
+\end{frame}
+
+\begin{frame}{Three scan types support the imaging tools}
+\small\centering\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{p{2.6cm}p{3.1cm}p{6.5cm}}\toprule
+Scan type & Derived input folder & Evidence available to the specialists\\\midrule
+Structural MRI & \texttt{sMRI\_features} & FreeSurfer regional volumes and cortical thickness; structural atrophy checks\\
+Diffusion MRI & \texttt{dti} & Diffusion tensor scalars by ROI and tract matrices; regional change, connectivity, and quality checks\\
+Resting-state fMRI & \texttt{fc\_matrices} & Functional connectivity matrices; connectivity summaries and quality/timing checks\\\bottomrule
+\end{tabular}\par\medskip
+\begin{itemize}
+\item Clinical tables separately provide diagnosis, cognition, and functional assessments.
+\item Thirteen read-only tools summarize evidence. Applicable comparisons use training-participant CN norms.
+\item The agents inspect derived measurements, not raw scans. Each expert may request one check per update.
+\end{itemize}
+\note{Connect the three scan types to the local folders. DTI is derived from diffusion MRI; functional connectivity is derived from resting-state fMRI. The benchmark uses the Schaefer connectivity collection.}
+\end{frame}
+
+\begin{frame}{Bounded decisions, patient memory, and an audit trail}
+
+\begin{columns}[T]\column{.48\textwidth}
+\textbf{Per forecast update}\begin{itemize}\item One specialist check per expert.
+\item One peer round from a shared snapshot.
+\item At most two lead planning steps.
+\item Lead returns diagnosis and three probabilities.
+\end{itemize}
+\column{.48\textwidth}\textbf{Across the timeline}\begin{itemize}
+\item Up to four recent reports/reflections per role.
+\item Patient-specific memory, reset between patients.
+\item Context capped at 18,000 characters.
+\item SQLite stores reports, messages, tools, forecasts, and scores.
+\end{itemize}\end{columns}
+\take{Evidence IDs must refer to revealed records. Citation validation checks references, not the truth of every sentence.}
+\resultsrc
+
+\note{These are the evaluated development-branch settings, different from earlier demo defaults. Budget exhaustion is a controlled stop. The hash chain supports integrity checks but is not protection against an administrator rewriting everything.}
+\end{frame}
+
+\begin{frame}{Forecast first, reveal the outcome afterward}
+
+\centering\includegraphics[width=.98\textwidth]{figures/fig_longitudinal_protocol.pdf}
+\medskip\begin{itemize}
+\item Wait until a prior diagnosis and all four modalities are available.
+\item Use only records before the target diagnosis day.
+\item Score the saved forecast before revealing that day's records and reflecting.
+\end{itemize}
+\src{Original timeline from the Project 2 report. All variants use the same retrospective forecast cutoffs.}
+
+\note{Walk left to right through the report figure. Visit 2 is ineligible until all modalities exist. Median target horizon is 14 days, IQR 6--124; this is not a fixed annual forecast.}
+\end{frame}
+
+\begin{frame}{Implementation and reproducibility}
+
+\begin{columns}[T]\column{.48\textwidth}\textbf{Main code components}
+\small\begin{description}
+\item[\texttt{engine.py}] Replay and agent coordination.
+\item[\texttt{providers.py}] Ollama prompts and structured outputs.
+\item[\texttt{planning.py}] Bounded action selection.
+\item[\texttt{study.py}] Cohort and matched episodes.
+\item[\texttt{transformer.py}] Learned numerical baseline.
+\item[\texttt{store.py / trace.py}] Audit storage and inspection.
+\end{description}
+\column{.47\textwidth}\textbf{Reproduction materials}\begin{itemize}
+\item Locked Python dependencies and setup instructions.
+\item Ollama: Qwen3-8B and Gemma3-12B.
+\item Seed 77.
+\item Saved metrics, model digests, configurations, and representative traces.
+\item ADNI access instructions instead of raw patient data.
+\end{itemize}\end{columns}\resultsrc
+
+\note{Point out the README and evaluation directory in the supplied repository. This talk uses saved evidence, not a newly executed benchmark. Credentials, raw data, weights, and virtual environments are excluded from the presentation package.}
+\end{frame}
+
+\begin{frame}[fragile]{Inside the SQLite audit database}
+\small The \texttt{log} table stores sequence, record type, participant, day, JSON payload, and integrity hashes.
+\medskip\par
+\centering\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{rlp{9.5cm}}\toprule
+Sequence & Record type & Example contents for Case A\\\midrule
+30 & \texttt{expert\_check} & Neurologist checks \texttt{MMSE.MMSCORE} with \texttt{cognitive\_trajectory}\\
+75 & \texttt{forecast} & Episode 1: predict AD, probabilities [0.01, 0.01, 0.98]\\
+76 & \texttt{score} & Recorded outcome AD, prediction AD, primary forecast\\\bottomrule
+\end{tabular}\par\medskip
+\begin{lstlisting}
+{"episode": 1, "predicted": "AD",
+ "probabilities": [0.01, 0.01, 0.98],
+ "model_status": "AGENTIC_LLM_NEXT_DX"}
+\end{lstlisting}
+\footnotesize Actual saved benchmark records, with selected payload fields and an anonymized case label. Probability order: CN, MCI, AD. Other records occur between the rows shown.
+\note{This is the real exported success trace from the final benchmark, mapped to the log table schema. The local earlier SQLite database also passed integrity_check; its placeholder forecasts are not used for these numbers. Explain how records allow inspection of tools, predictions, and later scoring.}
+\end{frame}
+
+
+\begin{frame}{Two evaluation populations, two distinct comparisons}
+\begin{columns}[T]
+\column{.48\textwidth}
+\begin{block}{Full cohort and held-out baselines}
+\textbf{278 participants / 1,243 episodes}\\[5pt]
+167 train / 56 validation / 55 test\\[8pt]
+\textbf{Full test: 258 episodes}\\
+17 worsening transitions\\[5pt]
+Carry-forward + two trained Transformers
+\end{block}
+\column{.48\textwidth}
+\begin{block}{Matched agent benchmark}
+\textbf{10 held-out participants / 33 episodes}\\[5pt]
+5 progressors + 5 non-progressors\\[8pt]
+25 stable / 6 worsening / 2 reversions\\[5pt]
+Same participants and cutoffs across agent variants and baseline comparisons
+\end{block}
+\end{columns}
+\take{The agent subset was deliberately selected and favors shorter timelines. Its prevalence and results do not represent the full test cohort.}
+\resultsrc
+\note{Eligibility requires prior evidence across all modalities. Participants, not episodes, define the split. The 10-person subset is selected using progression status and short timelines, so do not generalize its prevalence.}
+\end{frame}
+\begin{frame}{Baselines and metrics}
+
+\begin{columns}[T]\column{.5\textwidth}\textbf{Meaningful baselines}
+\begin{itemize}\item Carry forward the last diagnosis.
+\item Clinical temporal Transformer.
+\item Four-modality temporal Transformer.
+\end{itemize}\small Up to 24 dated steps, training-only standardization, causal attention, and validation-based calibration.
+\column{.46\textwidth}\textbf{What we measure}
+\begin{itemize}\item Accuracy and balanced accuracy.
+\item Macro F1, diagnosis AUC, and log loss.
+\item Worsening recall and progression AUC.
+\item Requests, tokens, and replay time.
+\end{itemize}\end{columns}
+\medskip
+\[\mathrm{BA}=\tfrac13\!\sum_{k\in\{CN,MCI,AD\}}\mathrm{Recall}_k,
+\qquad p_{\mathrm{worse}}=\sum_{k>d_{\mathrm{prior}}}p_k.\]
+\src{Scoring uses recorded diagnoses, not an LLM judge. Progression evaluation includes prior CN/MCI episodes.}
+
+\note{Explain why accuracy can reward stability. Progression probability sums classes more severe than the prior diagnosis. No LLM judge is used, so the assignment judge-prompt requirement does not apply.}
+\end{frame}
+
+\begin{frame}{Full test: clinical Transformer is the stronger learned baseline}
+\small
+\centering\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{lrrrr}
+\toprule
+55 participants / 258 episodes & Accuracy & BA & mAUC & Worsening detected\\\midrule
+Carry forward last diagnosis & 89.9\% & 87.2\% & --- & 0/17\\
+Clinical Transformer & 85.7\% & 81.1\% & .959 & 6/17\\
+Four-modality Transformer & 77.1\% & 76.2\% & .911 & 6/17\\\bottomrule
+\end{tabular}\par
+\vspace{5mm}
+\begin{itemize}\setlength\itemsep{6pt}
+\item Carry-forward performs well because many diagnoses stay unchanged.
+\item Both learned models detect some worsening, at a cost to overall accuracy.
+\item Adding the current imaging features did not improve this Transformer baseline.
+\end{itemize}
+\src{Project 2 baseline\_metrics.json. BA: mean class recall. mAUC: macro one-vs-rest diagnosis ROC-AUC. Worsening evaluated for prior CN/MCI (231 episodes; 17 positives).}
+\note{This is the full 55-participant test split, not the selected agent subset. Clinical Transformer is the stronger learned baseline here; carry-forward is highly accurate but detects no worsening.}
+\end{frame}
+\begin{frame}{Matched results: diagnosis quality and progression differ}
+
+\centering\includegraphics[width=\textwidth]{figures/fig_performance_comparison.pdf}
+\medskip\small
+Main Qwen panel: \textbf{26/33 correct}, BA \textbf{.772}, but only \textbf{1/6 worsening} detected.\\[4pt]
+Clinical Transformer: higher diagnosis AUC (.901 versus .834).
+\src{Original report figure. All systems use the same 33 episodes from 10 selected held-out participants.}
+
+\note{Read panel a for classification and worsening, panel b for ranking, and panel c for probability quality. Progression recall has six positives, not 33. Main accuracy includes a successful fallback.}
+\end{frame}
+
+\begin{frame}{Ablations show tradeoffs, not a universal panel advantage}
+\begin{block}{Panel versus a single lead}
+Qwen panel: 26/33 correct versus 23/33 for the lead alone.\\
+But worsening detection falls from 2/6 to 1/6.
+\end{block}
+\begin{block}{Four modalities versus clinical only}
+The clinical panel gets 25/33 correct and has the lowest subset log loss (.650).\\
+This comparison changes both inputs and specialist roles; it is not a pure imaging ablation.
+\end{block}
+\begin{block}{Qwen3-8B versus Gemma3-12B}
+Gemma detects 3/6 worsening transitions but gets only 22/33 diagnoses correct.\\
+A larger model is not uniformly better across these metrics.
+\end{block}
+\resultsrc
+\note{The three aspects satisfy the assignment: collaboration, modality coverage, and model choice. Clinical-only also removes imaging specialists, so it is not an isolated imaging effect.}
+\end{frame}
+\begin{frame}{Confusion matrices expose class-specific errors}
+
+\centering\includegraphics[width=\textwidth]{figures/fig_confusion_matrices.pdf}
+\medskip\begin{itemize}\item Rows are actual diagnoses; columns are predictions.
+\item Main Qwen panel identifies 7/9 AD outcomes.
+\item Gemma predicts MCI for 7/9 AD outcomes despite detecting more worsening transitions.
+\end{itemize}
+\src{Original report figure. Cells show counts and row percentages on the same 33 episodes.}
+
+\note{An AD target may be stable AD or a transition from MCI. Therefore AD recall is not the same as progression recall. Explain this distinction explicitly.}
+\end{frame}
+
+\begin{frame}{The panel costs more than the single lead}
+
+\centering\includegraphics[width=.98\textwidth]{figures/fig_efficiency_and_subjects.pdf}
+\medskip\small
+Main panel: 637 requests versus 135 for the lead alone (4.7$\times$).\\[3pt]
+82 expert checks yield 2 recorded stance revisions.
+\src{Original report figure. Time is summed per-participant replay time, not parallel wall time. Asterisks mark progressor participants.}
+
+\note{Explain the log time axis and that bubble size reflects tokens. Patient-level variation on the right warns against treating 33 episodes as 33 independent subjects.}
+\end{frame}
+
+\begin{frame}{Saved traces show both useful evidence and persistent errors}
+\begin{columns}[T]
+\column{.48\textwidth}
+\begin{block}{Case A: stable AD}
+The structural specialist cites lower hippocampal and amygdala volumes, larger ventricles, and thinner cortex relative to reference norms.\\[7pt]
+Qwen panel predicts AD correctly across three episodes.\\[7pt]
+Carry-forward also gets all three correct.
+\end{block}
+\column{.48\textwidth}
+\begin{block}{Case B: alternating MCI / CN}
+Specialists discuss practice effects and cognitive decline.\\[7pt]
+The lead repeats the same probabilities across three episodes:\\[3pt]
+$(p_{CN},p_{MCI},p_{AD})=(.25,.60,.15)$.\\[7pt]
+It misses both returns to CN.
+\end{block}
+\end{columns}
+\take{An evidence-rich explanation does not guarantee that the forecast responds correctly to changing evidence.}
+\src{Illustrative cases from the Project 2 report and representative traces; deliberately selected, not an independent evaluation.}
+\note{Contrast the successful stable case with the alternating case. Repeated probabilities show that reports can discuss change without the final forecast changing appropriately.}
+\end{frame}
+\begin{frame}{Execution succeeded broadly, with failures visible in the audit}
+\begin{columns}[T]
+\column{.49\textwidth}
+\begin{block}{Across 1,804 model requests}
+8 report citation rejections\\[5pt]
+3 JSON parse failures after retry\\[5pt]
+1 planner citation rejection\\[5pt]
+\textbf{0 tool execution errors}
+\end{block}
+\column{.47\textwidth}
+\begin{block}{Two final-report fallbacks}
+One main-panel forecast and one lead-only forecast use the last diagnosis after an invalid final report.\\[7pt]
+Both happen to be correct stable-AD predictions and count in primary accuracy.
+\end{block}
+\end{columns}
+\take{We have an inspectable prediction workflow. We do not yet have evidence of reliable clinical progression forecasting.}
+\resultsrc
+\note{Report failures candidly: eight report citation rejections, three JSON failures, one planner citation rejection. Two final-report fallbacks are correct stable AD forecasts. Counting the main fallback as wrong reduces accuracy to carry-forward.}
+\end{frame}
+\begin{frame}{Limitations and what we would test next}
+
+\begin{itemize}\setlength\itemsep{8pt}
+\item Only 10 selected participants in the agent comparison, with repeated episodes and six worsening outcomes.
+\item Retrospective cutoffs and short horizons limit prospective claims.
+\item CN norms do not adjust for age, sex, or scanner site. Local AAL region ordering still needs verification.
+\item Isolate peer communication, memory, and reflection while holding tools and inputs fixed.
+\item Expand held-out evaluation and report participant-level confidence intervals.
+\end{itemize}
+\take{The workflow is implemented and auditable. Reliable improvement in progression forecasting remains unproven.}
+\resultsrc
+
+\note{Conclude with the distinction between implementation success and predictive benefit. The next experiments should target worsening and fallback sensitivity, not just more elaborate agent conversation.}
+\end{frame}
+
+\begin{frame}{Conclusion}
+\begin{itemize}\setlength\itemsep{10pt}
+\item We built a longitudinal agent workflow combining clinical and multimodal imaging evidence.
+\item Specialists use tools, exchange reports, and retain patient-specific memory before the lead issues a forecast.
+\item We evaluated the system against numerical baselines and across three ablation aspects.
+\item The main panel correctly predicts 26 of 33 diagnoses, but detects only 1 of 6 worsening transitions.
+\end{itemize}
+\take{The workflow produces traceable forecasts. Improving progression detection is the next priority.}
+\src{External resources: ADNI, FreeSurfer, Ollama, Qwen/Gemma, PyTorch, scikit-learn.}
+\note{Close with the shared project findings and invite questions. Stable diagnoses drive accuracy; reliable progression improvement remains unproven.}
+\end{frame}
+
+\appendix
+\begin{frame}{Matched benchmark: the main panel gets 26 of 33 correct}
+\small\centering\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{lrrr}
+\toprule
+10 participants / 33 episodes & Correct & Accuracy & BA\\\midrule
+\textbf{Qwen3-8B four-modality panel} & \textbf{26/33} & \textbf{78.8\%} & \textbf{77.2\%}\\
+Carry forward last diagnosis &25/33&75.8\%&75.2\%\\
+Clinical Transformer &25/33&75.8\%&71.7\%\\
+Qwen3-8B clinical-only panel &25/33&75.8\%&75.2\%\\
+Qwen3-8B lead only &23/33&69.7\%&64.0\%\\
+Gemma3-12B four-modality panel &22/33&66.7\%&57.8\%\\
+Four-modality Transformer &21/33&63.6\%&63.9\%\\\bottomrule
+\end{tabular}\par
+\take{Main panel: one more correct prediction than carry-forward. Counting its successful fallback as a miss gives 25/33, equal to carry-forward.}
+\resultsrc
+\note{Backup: exact matched-set counts and BA. Not part of the timed talk.}
+\end{frame}
+\begin{frame}{Appendix: probability quality on the matched subset}
+\small\centering\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{lrrr}
+\toprule
+33 episodes & Log loss & Diagnosis mAUC & Progression AUC\\\midrule
+Clinical Transformer & .756 & .901 & .842\\
+Four-modality Transformer & .947 & .832 & .858\\
+Qwen four-modality panel & .762 & .834 & .554\\
+Qwen lead only & .917 & .776 & .513\\
+Qwen clinical panel & .650 & .843 & .721\\
+Gemma four-modality panel & .874 & .832 & .688\\\bottomrule
+\end{tabular}\par
+\vspace{5mm}
+\textbf{mAUC} averages one-vs-rest diagnosis AUCs.\\[5pt]
+\textbf{Progression AUC} ranks probability assigned to diagnoses more severe than the prior diagnosis, on the 26 at-risk episodes.
+\resultsrc
+\note{Backup: probability metrics. Not part of the timed talk.}
+\end{frame}
+\begin{frame}[fragile]{Appendix: setup and a small real-data run}
+\begin{lstlisting}
+uv sync --locked --python 3.13 --extra train --extra imaging --no-dev
+ollama pull qwen3:8b
+python scripts/run_project2_agents.py --baseline-run runs/project2_transformer --out runs/project2_agents_smoke --base-url http://127.0.0.1:11436 --smoke
+\end{lstlisting}
+\small Requires authorized derived ADNI inputs, generated baseline artifacts, and Ollama running on the configured port.
+\medskip\par Full import, training, and ablation commands: \texttt{docs/PROJECT2\_EVALUATION.md} in the supplied repository.
+\end{frame}
+\end{document}

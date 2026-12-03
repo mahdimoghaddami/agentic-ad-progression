@@ -1,0 +1,67 @@
+Presenter guide: 20-minute main presentation
+Brett Piggott and Mahdi Moghaddami
+
+21 main slides, then 3 backup slides. Target time: 20:00.
+
+1. Title [00:00 - 00:30]
+Introduce both presenters. Ask whether an expert panel can turn irregular patient records into better next-diagnosis forecasts.
+
+2. Problem, users, and success criteria [00:30 - 01:30]
+Explain that stable diagnosis prediction is easier than detecting a transition. Roadmap: data, agent design, demonstration, then evaluation.
+
+3. Real ADNI data enters as dated measurements [01:30 - 02:30]
+Distinguish images from derived features. Existing preprocessing produces measurements before the agent workflow. No raw image understanding is claimed.
+
+4. Lead agent with an expert panel [02:30 - 03:45]
+Explain the four role-specific prompts. All roles share a frozen model. The lead has final output authority. The Transformer baseline is a separate comparator, not a component of this diagram.
+
+5. Why an agentic workflow? [03:45 - 04:45]
+These mechanisms go beyond a single prompt. Do not describe prompting as training. We evaluate collaboration, modality scope, and model choice; independent memory/reflection ablations remain future work.
+
+6. Three scan types support the imaging tools [04:45 - 05:45]
+Explain structural MRI (sMRI_features), diffusion MRI (dti), and resting-state fMRI (fc_matrices). These provide derived measurements rather than raw scans to the agents.
+
+7. Bounded decisions, patient memory, and an audit trail [05:45 - 06:45]
+These are the evaluated development-branch settings, different from earlier demo defaults. Budget exhaustion is a controlled stop. The hash chain supports integrity checks but is not protection against an administrator rewriting everything.
+
+8. Forecast first, reveal the outcome afterward [06:45 - 07:45]
+Walk left to right through the report figure. Visit 2 is ineligible until all modalities exist. Median target horizon is 14 days, IQR 6--124; this is not a fixed annual forecast.
+
+9. Implementation and reproducibility [07:45 - 08:40]
+Point out the README and evaluation directory in the supplied repository. This talk uses saved evidence, not a newly executed benchmark. Credentials, raw data, weights, and virtual environments are excluded from the presentation package.
+
+10. Inside the SQLite audit database [08:40 - 10:05]
+Use demo_walkthrough.txt to open the supplied trace and show record kinds, a forecast and its score. This is a saved-run demonstration, not live inference. The source trace is in the original archive; do not distribute patient-level records in this deck.
+
+11. Two evaluation populations, two distinct comparisons [10:05 - 11:05]
+Eligibility requires prior evidence across all modalities. Participants, not episodes, define the split. The 10-person subset is selected using progression status and short timelines, so do not generalize its prevalence.
+
+12. Baselines and metrics [11:05 - 12:05]
+Explain why accuracy can reward stability. Progression probability sums classes more severe than the prior diagnosis. No LLM judge is used, so the assignment judge-prompt requirement does not apply.
+
+13. Full test: clinical Transformer is the stronger learned baseline [12:05 - 12:50]
+This is the full 55-participant test split, not the selected agent subset. Clinical Transformer is the stronger learned baseline here; carry-forward is highly accurate but detects no worsening.
+
+14. Matched results: diagnosis quality and progression differ [12:50 - 13:55]
+Read panel a for classification and worsening, panel b for ranking, and panel c for probability quality. Progression recall has six positives, not 33. Main accuracy includes a successful fallback.
+
+15. Ablations show tradeoffs, not a universal panel advantage [13:55 - 15:00]
+The three aspects satisfy the assignment: collaboration, modality coverage, and model choice. Clinical-only also removes imaging specialists, so it is not an isolated imaging effect.
+
+16. Confusion matrices expose class-specific errors [15:00 - 15:45]
+An AD target may be stable AD or a transition from MCI. Therefore AD recall is not the same as progression recall. Explain this distinction explicitly.
+
+17. The panel costs more than the single lead [15:45 - 16:45]
+Explain the log time axis and that bubble size reflects tokens. Patient-level variation on the right warns against treating 33 episodes as 33 independent subjects.
+
+18. Saved traces show both useful evidence and persistent errors [16:45 - 17:30]
+Contrast the successful stable case with the alternating case. Repeated probabilities show that reports can discuss change without the final forecast changing appropriately.
+
+19. Execution succeeded broadly, with failures visible in the audit [17:30 - 18:15]
+Report failures candidly: eight report citation rejections, three JSON failures, one planner citation rejection. Two final-report fallbacks are correct stable AD forecasts. Counting the main fallback as wrong reduces accuracy to carry-forward.
+
+20. Limitations and what we would test next [18:15 - 19:15]
+Conclude with the distinction between implementation success and predictive benefit. The next experiments should target worsening and fallback sensitivity, not just more elaborate agent conversation.
+
+21. Conclusion [19:15 - 20:00]
+Summarize the shared project findings and invite questions. Do not claim the agents outperform simple carry-forward robustly.
