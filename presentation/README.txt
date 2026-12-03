@@ -1,2 +1,7 @@
-Final Project 2 presentation. Compile final_presentation.tex twice with pdfLaTeX. Upload this source and figures/ together to Overleaf. Main talk is 20 minutes with the pacing guide; backup slides are optional. Figures are original vector PDFs from the supplied Project 2 report. The architecture is adapted for slides. Metrics are from saved evaluation artifacts; no experiments were rerun. No raw data, credentials, model weights, or patient-level traces are packaged. The earlier weekly report is preserved.
-Rubric coverage: problem/users/data (2-3); architecture and techniques (4-8); implementation and demonstration (9-10); protocol/baselines/metrics (11-13); three ablation aspects (15); outcomes and efficiency (14-19); limitations/conclusion (20-21).
+Final Project 2 presentation
+
+Open final_presentation.pdf for the 20-minute talk. Slides 1-20 are the main presentation. Slides 21-25 are Q&A backup. The presenter guide budgets 19:30 of speaking and 0:30 of buffer. The saved-run demo is self-contained on slides 10 and 11, with a second case on slide 16.
+
+To rebuild, compile final_presentation.tex twice with pdfLaTeX. For Overleaf, upload the TeX source and the figures/ directory together. See presenter_guide.txt for pacing and demo_walkthrough.txt for the saved records.
+
+The slides use saved Project 2 metrics and anonymized benchmark trace excerpts. The timeline and appendix figures come from the project report. The clinical background references are linked from the slides.

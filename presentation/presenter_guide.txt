@@ -1,67 +1,65 @@
-Presenter guide: 20-minute main presentation
+Presenter guide
 Brett Piggott and Mahdi Moghaddami
+20 main slides. Aim to finish the conclusion by 19:30 and keep 30 seconds for a handoff or overrun. Slides 21-25 are Q&A backup.
 
-21 main slides, then 3 backup slides. Target time: 20:00.
+1. Title [00:00-00:25]
+Introduce both presenters. The project forecasts which diagnosis will be recorded at the next study visit.
 
-1. Title [00:00 - 00:30]
-Introduce both presenters. Ask whether an expert panel can turn irregular patient records into better next-diagnosis forecasts.
+2. The next recorded diagnosis [00:25-01:15]
+Open with carry-forward. If the last visit was MCI, the simplest forecast is MCI again. Ask whether a panel with access to dated clinical and imaging measurements improves on that prediction.
 
-2. Problem, users, and success criteria [00:30 - 01:30]
-Explain that stable diagnosis prediction is easier than detecting a transition. Roadmap: data, agent design, demonstration, then evaluation.
+3. The three diagnosis labels [01:15-02:15]
+Expand each abbreviation. Explain the difference between MCI and dementia in terms of daily functioning. Use MCI to AD as worsening and AD to AD as stable. Recorded labels can also move toward a less severe category. People with MCI can follow different paths.
 
-3. Real ADNI data enters as dated measurements [01:30 - 02:30]
-Distinguish images from derived features. Existing preprocessing produces measurements before the agent workflow. No raw image understanding is claimed.
+4. Clinical and imaging evidence [02:15-03:05]
+Describe what the three scan types measure in everyday language. The benchmark uses real ADNI records. The agents receive previously derived measurements and tool summaries.
 
-4. Lead agent with an expert panel [02:30 - 03:45]
-Explain the four role-specific prompts. All roles share a frozen model. The lead has final output authority. The Transformer baseline is a separate comparator, not a component of this diagram.
+5. Lead agent with an expert panel [03:05-04:15]
+Walk through the architecture in order. The specialists use role-specific prompts with the same frozen model within each panel. The lead plans and issues the forecast. The Transformer is evaluated separately.
 
-5. Why an agentic workflow? [03:45 - 04:45]
-These mechanisms go beyond a single prompt. Do not describe prompting as training. We evaluate collaboration, modality scope, and model choice; independent memory/reflection ablations remain future work.
+6. What the agents can do [04:15-05:10]
+Give one example of a tool check and explain the single peer round. After an outcome is scored, reflection updates the participant's memory. Citation validation checks identifiers. Reviewers can inspect the actual evidence to assess the claims.
 
-6. Three scan types support the imaging tools [04:45 - 05:45]
-Explain structural MRI (sMRI_features), diffusion MRI (dti), and resting-state fMRI (fc_matrices). These provide derived measurements rather than raw scans to the agents.
+7. The replay scores a forecast before revealing the outcome [05:10-06:15]
+Point out why Visit 2 is ineligible as a target. The first resting-state fMRI is on that day, and the replay needs all four inputs before the day. Walk from Forecast 1 to Score 1. Mention the 14-day median and 6-124-day middle half. The cutoff is retrospective, and dates approximate evidence availability.
 
-7. Bounded decisions, patient memory, and an audit trail [05:45 - 06:45]
-These are the evaluated development-branch settings, different from earlier demo defaults. Budget exhaustion is a controlled stop. The hash chain supports integrity checks but is not protection against an administrator rewriting everything.
+8. Who was evaluated [06:15-07:10]
+Distinguish the 55-person baseline test from the 10-person matched benchmark. The 33 episodes are repeated visits, and the subset deliberately includes five people who worsened and five who did not.
 
-8. Forecast first, reveal the outcome afterward [06:45 - 07:45]
-Walk left to right through the report figure. Visit 2 is ineligible until all modalities exist. Median target horizon is 14 days, IQR 6--124; this is not a fixed annual forecast.
+9. Baselines and how we score them [07:10-07:55]
+Contrast exact-label accuracy and worsening recall using the example on the slide. Explain that a correct worsening flag can still predict the wrong next diagnosis.
 
-9. Implementation and reproducibility [07:45 - 08:40]
-Point out the README and evaluation directory in the supplied repository. This talk uses saved evidence, not a newly executed benchmark. Credentials, raw data, weights, and virtual environments are excluded from the presentation package.
+10. An actual run in the SQLite audit log [07:55-08:55]
+Read the selected sequence numbers in order: tool check, forecast, score, reveal, reflection. Refer to demo_walkthrough.txt for the row details. Use the PDF as the recorded demo.
 
-10. Inside the SQLite audit database [08:40 - 10:05]
-Use demo_walkthrough.txt to open the supplied trace and show record kinds, a forecast and its score. This is a saved-run demonstration, not live inference. The source trace is in the original archive; do not distribute patient-level records in this deck.
+11. The forecast and the score are separate records [08:55-09:45]
+Show where the lead's probabilities and the observed outcome are stored and how the database links the two. Remind the audience that the stable-AD outcome is also correctly predicted by carry-forward. Suggested presenter handoff after this slide.
 
-11. Two evaluation populations, two distinct comparisons [10:05 - 11:05]
-Eligibility requires prior evidence across all modalities. Participants, not episodes, define the split. The 10-person subset is selected using progression status and short timelines, so do not generalize its prevalence.
+12. The panel detected one of six worsening transitions [09:45-11:20]
+Read the two count columns side by side. The panel got 26/33 right, compared with 25/33 for carry-forward. All 25 stable episodes were correct. One was a stable-AD carry-forward fallback after an invalid lead report. Count it as a miss and the panel ties carry-forward. The denominator for worsening recall is six.
 
-12. Baselines and metrics [11:05 - 12:05]
-Explain why accuracy can reward stability. Progression probability sums classes more severe than the prior diagnosis. No LLM judge is used, so the assignment judge-prompt requirement does not apply.
+13. Full held-out test of the numerical baselines [11:20-12:10]
+This table uses 55 participants. Carry-forward had the highest diagnosis accuracy. Both Transformers detected six worsening transitions, and the clinical version had higher diagnosis accuracy.
 
-13. Full test: clinical Transformer is the stronger learned baseline [12:05 - 12:50]
-This is the full 55-participant test split, not the selected agent subset. Clinical Transformer is the stronger learned baseline here; carry-forward is highly accurate but detects no worsening.
+14. What changed across the three ablations [12:10-13:35]
+Lead only changes collaboration. Clinical only changes both the evidence and specialist roster. Gemma changes the language model. Point to the different diagnosis and worsening counts. The clinical-only result uses the same episodes and cutoffs with a separately recorded runner and package build.
 
-14. Matched results: diagnosis quality and progression differ [12:50 - 13:55]
-Read panel a for classification and worsening, panel b for ranking, and panel c for probability quality. Progression recall has six positives, not 33. Main accuracy includes a successful fallback.
+15. The panel used 637 model requests versus 135 for the lead [13:35-14:30]
+Focus on 637 versus 135. Summed per-participant replay time includes overlap. Say that two checks led to a recorded stance change. A useful check can confirm a stance without changing it.
 
-15. Ablations show tradeoffs, not a universal panel advantage [13:55 - 15:00]
-The three aspects satisfy the assignment: collaboration, modality coverage, and model choice. Clinical-only also removes imaging specialists, so it is not an isolated imaging effect.
+16. A second run kept forecasting MCI as the diagnosis changed [14:30-15:35]
+Read the three actual outcomes: CN, MCI, CN. The model returned the same probabilities on each forecast. Clarify that the series illustrates repeated outputs across changing recorded labels.
 
-16. Confusion matrices expose class-specific errors [15:00 - 15:45]
-An AD target may be stable AD or a transition from MCI. Therefore AD recall is not the same as progression recall. Explain this distinction explicitly.
+17. What the failure audit found [15:35-16:30]
+Summarize the citation and JSON failures. Both invalid final reports produced stable-AD carry-forward predictions that happened to be correct. The sensitivity analysis counts those final-report failures as misses.
 
-17. The panel costs more than the single lead [15:45 - 16:45]
-Explain the log time axis and that bubble size reflects tokens. Patient-level variation on the right warns against treating 33 episodes as 33 independent subjects.
+18. How to inspect and reproduce the benchmark [16:30-17:05]
+Show where saved runs, metrics, and model versions live. Point to backup for the setup command.
 
-18. Saved traces show both useful evidence and persistent errors [16:45 - 17:30]
-Contrast the successful stable case with the alternating case. Repeated probabilities show that reports can discuss change without the final forecast changing appropriately.
+19. What the benchmark leaves open [17:05-18:25]
+Prioritize more held-out people, participant-level uncertainty, and a schedule decided before observing outcomes. With the agent design, isolate one mechanism at a time at similar cost.
 
-19. Execution succeeded broadly, with failures visible in the audit [17:30 - 18:15]
-Report failures candidly: eight report citation rejections, three JSON failures, one planner citation rejection. Two final-report fallbacks are correct stable AD forecasts. Counting the main fallback as wrong reduces accuracy to carry-forward.
+20. What we learned [18:25-19:30]
+Close with what was demonstrated: a traceable forecasting system. Restate the one-of-six worsening result and the fallback-sensitive tie with carry-forward.
 
-20. Limitations and what we would test next [18:15 - 19:15]
-Conclude with the distinction between implementation success and predictive benefit. The next experiments should target worsening and fallback sensitivity, not just more elaborate agent conversation.
-
-21. Conclusion [19:15 - 20:00]
-Summarize the shared project findings and invite questions. Do not claim the agents outperform simple carry-forward robustly.
+Buffer [19:30-20:00]

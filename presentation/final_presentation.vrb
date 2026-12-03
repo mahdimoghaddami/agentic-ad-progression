@@ -1,0 +1,11 @@
+\frametitle{Appendix: setup and a small real-data run}
+\begin{lstlisting}
+uv sync --locked --python 3.13 --extra train --extra imaging --no-dev
+ollama pull qwen3:8b
+$adScript = "scripts/run_project2_agents.py"
+$adBase = "runs/project2_transformer"
+$adOut = "runs/p2_smoke"
+uv run --no-sync python $adScript --baseline-run $adBase --out $adOut --smoke
+\end{lstlisting}
+  \small Run these commands in PowerShell. The smoke run requires authorized ADNI-derived inputs, generated baseline artifacts, and Ollama listening on port 11436.
+  \src{Full import, training, and evaluation commands: \texttt{docs/PROJECT2\_EVALUATION.md}.}
